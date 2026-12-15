@@ -9,13 +9,27 @@
 
 ## 폴더 구조와 작업 영역
 
-| 경로 | 내용 | 영역 (Linear 라벨) |
-| --- | --- | --- |
-| `src/agent/` | `create_deep_agent`, 메인 프롬프트 연결, 승인 재개, 이벤트 재생 | 코어 |
-| `src/rules/` | 침묵 규칙 도구 `check_*`, 목표 역산 `compute_pace`, 판단 결과 형식 | 판단규칙 |
-| `workspace/` | 에이전트가 읽고 쓰는 파일: 프로필, 지원 기록, JD, 메일, 스킬, 로그 | 데이터 |
-| `app/` | 타임라인·승인 화면 | 제출물 |
-| `tests/` | 단위 테스트, E01–E12 회귀 시나리오 | 판단규칙·데이터 |
+```
+career-pipeline-agent/
+├─ src/
+│  ├─ agent/       에이전트 조립·실행 (메인, 서브에이전트, 이벤트 재생)
+│  ├─ rules/       결정적 판단 코드 (침묵 규칙, 목표 역산, 판단 결과 형식)
+│  └─ wsformat/    workspace 파일 형식 (스키마, 로더, 검사)
+├─ workspace/      에이전트가 읽고 쓰는 가상 데이터 (Deep Agent의 "/")
+├─ tests/          단위 테스트, scenarios/ E01–E12 회귀 시나리오
+├─ app/            타임라인·승인 화면
+└─ docs/           workspace 형식 명세
+```
+
+| 경로 | 역할 | 주요 파일 | 영역 (Linear 라벨) |
+| --- | --- | --- | --- |
+| `src/agent/` | `create_deep_agent`로 메인 에이전트와 서브에이전트를 조립하고, 이벤트를 넣어 실행·승인 재개·기록한다 | `build.py`, `replay.py` | 코어 |
+| `src/rules/` | 정답이 하나인 판단을 LLM 없이 계산한다. 서브에이전트가 도구로 호출한다 | `checks.py`(check_*), `pace.py`(compute_pace), `schemas.py`(Decision·GateResult) | 판단규칙 |
+| `src/wsformat/` | workspace 파일의 frontmatter 스키마와 로더. 규칙 도구·채점 코드가 이것으로 읽는다 (`python -m wsformat.check`) | `schema.py`, `load.py`, `check.py` | 데이터 |
+| `workspace/` | 에이전트의 기억이자 작업대. 목표·이력서, 회사별 공고·지원·메일, 새 이벤트, 일정, 스킬, 초안, 로그 | [workspace/README.md](workspace/README.md) | 데이터 |
+| `tests/` | 단위 테스트와 E01–E12 회귀 시나리오(입력 이벤트, overlay, 기대 Decision) | `test_*.py`, `scenarios/` | 판단규칙·데이터 |
+| `app/` | 판단 타임라인과 승인·거절 화면 | `README.md` | 제출물 |
+| `docs/` | workspace 형식 명세 | `workspace-spec.md` | 공통 |
 
 영역은 작업 범위이지 담당자가 아닙니다. 에이전트 아키텍처·파이프라인과 공통 형식은 4명이 회의(CPA-5)에서 함께 정하고, 나머지 Linear 이슈는 각자 원하는 것을 가져갑니다. 자세한 규칙은 [팀 역할 분담](https://claude.ai/artifact/UTcw8ajpsFrnJr52eSeAA2) 문서의 "이슈 가져가기 규칙"에 있습니다.
 
@@ -29,6 +43,14 @@ pytest
 ```
 
 실행 방법(이벤트 재생, 화면)은 구현이 끝나면 이 자리에 적습니다.
+
+### workspace 형식 (CPA-2)
+
+폴더 구조와 파일별 필드는 [docs/workspace-spec.md](docs/workspace-spec.md)에 있습니다. workspace 파일을 고친 뒤에는 검사를 돌립니다.
+
+```bash
+python -m wsformat.check            # 문제가 있으면 "경로: 필드: 이유"를 출력하고 exit 1
+```
 
 ## 협업 규칙
 

@@ -1,6 +1,6 @@
 # 회귀 시나리오 E01–E12
 
-기준일은 2026-12-14로 고정합니다. 각 시나리오 폴더에 입력 이벤트 파일과 기대 결과(`expected.json`, `Decision` 형식)를 둡니다. 입력 데이터는 CPA-18·32·33, 채점 코드는 CPA-14에서 만듭니다.
+기준일은 2026-12-14로 고정합니다. 각 시나리오 폴더에 입력 이벤트(`inbox/*.md`), 기본 workspace와 달라지는 파일(`overlay/`, 같은 경로), 기대 결과(`expected.json`, `Decision` 형식)를 둡니다. 지원자를 바꾸는 시나리오는 `overlay/my/resume.md`와 `overlay/my/essays.md`를 함께 둡니다. 형식은 [docs/workspace-spec.md](../../docs/workspace-spec.md)를 따릅니다. 입력 데이터는 CPA-18·32·33, 채점 코드는 CPA-14에서 만듭니다.
 
 | ID | 이벤트 | 사용자 상태 | 기대 결과 |
 | --- | --- | --- | --- |

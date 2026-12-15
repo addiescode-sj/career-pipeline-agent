@@ -8,3 +8,5 @@ __pycache__/
 workspace/logs/*.jsonl
 workspace/drafts/*
 !workspace/drafts/.gitkeep
+workspace/outbox/*
+!workspace/outbox/.gitkeep

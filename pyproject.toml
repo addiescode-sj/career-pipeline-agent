@@ -11,6 +11,8 @@ dependencies = [
   "langsmith",
   "pydantic>=2",
   "python-dotenv",
+  # workspace frontmatter 읽기 (CPA-2)
+  "pyyaml>=6",
 ]
 
 [project.optional-dependencies]
