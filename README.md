@@ -20,7 +20,8 @@ career-pipeline-agent/
 ├─ data/           가상 지원자 이력서 원본과 정답지 (변환기 입력)
 ├─ tests/          단위 테스트, scenarios/ E01–E12 회귀 시나리오
 ├─ app/            타임라인·승인 화면
-└─ docs/           workspace 형식 명세
+├─ plans/          이슈별 plan 문서 (옵션 3개 → 검증 → 결정 → 결과)
+└─ docs/           workspace 형식 명세, 설계·UX 문서
 ```
 
 | 경로 | 역할 | 주요 파일 | 영역 (Linear 라벨) |
@@ -33,7 +34,8 @@ career-pipeline-agent/
 | `data/` | 가상 지원자 이력서 원본 3건과 정답지, 생성 스크립트 | [data/README.md](data/README.md) | 데이터 |
 | `tests/` | 단위 테스트와 E01–E12 회귀 시나리오(입력 이벤트, overlay, 기대 Decision) | `test_*.py`, `scenarios/` | 판단규칙·데이터 |
 | `app/` | 판단 타임라인과 승인·거절 화면 | `README.md` | 제출물 |
-| `docs/` | workspace 형식 명세 | `workspace-spec.md` | 공통 |
+| `plans/` | 이슈별 plan 문서. 옵션 3개를 비교·검증하고 결정과 결과를 남긴다 | [plans/README.md](plans/README.md), `TEMPLATE.md` | 모두 |
+| `docs/` | workspace 형식 명세, 설계·UX 문서 | `workspace-spec.md` | 공통 |
 
 영역은 작업 범위이지 담당자가 아닙니다. 에이전트 아키텍처·파이프라인과 공통 형식은 4명이 회의(CPA-5)에서 함께 정하고, 나머지 Linear 이슈는 각자 원하는 것을 가져갑니다. 자세한 규칙은 [팀 역할 분담](https://claude.ai/artifact/UTcw8ajpsFrnJr52eSeAA2) 문서의 "이슈 가져가기 규칙"에 있습니다.
 
@@ -85,6 +87,7 @@ python -m ingest 이력서.docx --text-only               # 모델 없이 추출
 
 - `main`에 직접 푸시하지 않고 PR로 병합합니다. 통합은 회의에서 정한 통합 당번이 매일 저녁에 합니다.
 - 작업을 시작하기 전에 Linear 이슈에 본인을 담당자로 지정합니다. 한 사람이 동시에 In Progress로 두는 이슈는 2개까지입니다.
+- 코드·프롬프트·스킬·설계 작업은 구현 전에 `plans/<CPA-번호>.md`를 씁니다 ([plans/README.md](plans/README.md)). 옵션 3개 중 하나를 고르고(`status: approved`) 구현하며, plan 파일은 구현과 같은 PR에 넣습니다. Claude Code에서는 `/plan-gate CPA-번호`로 같은 절차를 밟습니다.
 - 판단 결과·workspace 파일·규칙 도구·로그 형식을 바꾸려면 역할 분담 문서를 먼저 고치고 알립니다.
 - `.env`와 실제 개인정보(진짜 이력서, 실제 메일)는 커밋하지 않습니다. `workspace/`에는 가상 데이터만 둡니다.
 
