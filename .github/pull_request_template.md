@@ -7,6 +7,7 @@
 - [ ] 제출물
 
 ## 확인
+- [ ] plan 문서: `plans/CPA-번호.md` (`status: approved`, `## Result` 작성) 또는 plan 생략 사유:
 - [ ] `pytest` 통과
 - [ ] 공통 형식(판단 결과, workspace 파일, 규칙 도구, 로그)을 바꿨다면 역할 분담 문서에 반영함
 - [ ] 실제 개인정보나 `.env`를 커밋하지 않음
