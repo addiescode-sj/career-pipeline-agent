@@ -12,10 +12,12 @@
 ```
 career-pipeline-agent/
 ├─ src/
-│  ├─ agent/       에이전트 조립·실행 (메인, 서브에이전트, 이벤트 재생)
+│  ├─ agent/       에이전트 조립·실행 (메인, 서브에이전트, 이벤트 재생, 이력서 변환 에이전트)
 │  ├─ rules/       결정적 판단 코드 (침묵 규칙, 목표 역산, 판단 결과 형식)
+│  ├─ ingest/      이력서 원본(PDF·Word·한글) 추출·개인정보 가림·md 렌더링
 │  └─ wsformat/    workspace 파일 형식 (스키마, 로더, 검사)
 ├─ workspace/      에이전트가 읽고 쓰는 가상 데이터 (Deep Agent의 "/")
+├─ data/           가상 지원자 이력서 원본과 정답지 (변환기 입력)
 ├─ tests/          단위 테스트, scenarios/ E01–E12 회귀 시나리오
 ├─ app/            타임라인·승인 화면
 └─ docs/           workspace 형식 명세
@@ -23,10 +25,12 @@ career-pipeline-agent/
 
 | 경로 | 역할 | 주요 파일 | 영역 (Linear 라벨) |
 | --- | --- | --- | --- |
-| `src/agent/` | `create_deep_agent`로 메인 에이전트와 서브에이전트를 조립하고, 이벤트를 넣어 실행·승인 재개·기록한다 | `build.py`, `replay.py` | 코어 |
+| `src/agent/` | `create_deep_agent`로 메인 에이전트와 서브에이전트를 조립하고, 이벤트를 넣어 실행·승인 재개·기록한다 | `build.py`, `replay.py`, `profile_builder.py` | 코어 |
 | `src/rules/` | 정답이 하나인 판단을 LLM 없이 계산한다. 서브에이전트가 도구로 호출한다 | `checks.py`(check_*), `pace.py`(compute_pace), `schemas.py`(Decision·GateResult) | 판단규칙 |
+| `src/ingest/` | 지원자 이력서 파일에서 텍스트를 뽑고 연락처를 가린 뒤 `resume.md`로 렌더링한다 (`python -m ingest`) | `extract.py`, `privacy.py`, `schema.py`, `render.py` | 데이터 |
 | `src/wsformat/` | workspace 파일의 frontmatter 스키마와 로더. 규칙 도구·채점 코드가 이것으로 읽는다 (`python -m wsformat.check`) | `schema.py`, `load.py`, `check.py` | 데이터 |
 | `workspace/` | 에이전트의 기억이자 작업대. 목표·이력서, 회사별 공고·지원·메일, 새 이벤트, 일정, 스킬, 초안, 로그 | [workspace/README.md](workspace/README.md) | 데이터 |
+| `data/` | 가상 지원자 이력서 원본 3건과 정답지, 생성 스크립트 | [data/README.md](data/README.md) | 데이터 |
 | `tests/` | 단위 테스트와 E01–E12 회귀 시나리오(입력 이벤트, overlay, 기대 Decision) | `test_*.py`, `scenarios/` | 판단규칙·데이터 |
 | `app/` | 판단 타임라인과 승인·거절 화면 | `README.md` | 제출물 |
 | `docs/` | workspace 형식 명세 | `workspace-spec.md` | 공통 |
@@ -35,14 +39,27 @@ career-pipeline-agent/
 
 ## 시작하기
 
+conda 환경 `job-agent`(Python 3.13)를 씁니다. 저장소 루트에서 실행합니다.
+
 ```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
-cp .env.example .env   # API 키 입력
-pytest
+conda env create -f environment.yml    # 처음 한 번
+conda activate job-agent
+copy .env.example .env                 # Windows (macOS·Linux: cp). API 키 입력
+python -m wsformat.check               # workspace 형식 확인
+pytest                                 # 모델 호출 없는 테스트
 ```
 
-실행 방법(이벤트 재생, 화면)은 구현이 끝나면 이 자리에 적습니다.
+- 의존성은 `pyproject.toml`(하한), 고정 버전은 `requirements.lock.txt`에 있습니다. 라이브러리를 바꾸면 `conda env update -f environment.yml --prune`.
+- conda 없이: `python -m venv .venv` → 활성화 → `pip install -c requirements.lock.txt -e ".[dev,app]"`.
+
+| 묶음 | 라이브러리 | 용도 |
+| --- | --- | --- |
+| 에이전트 | deepagents, langgraph, langchain, langchain-anthropic | Deep Agent, 서브에이전트, 승인, Claude 호출 |
+| 추적 | langsmith | 실행 trace (`.env`의 LANGSMITH_*) |
+| 형식 | pydantic, pyyaml, python-dotenv | Decision·Resume·workspace 스키마, frontmatter, `.env` |
+| 이력서 | pypdf, python-docx, olefile | PDF·Word·한글 텍스트 추출 |
+| app | streamlit | 타임라인·승인 화면 |
+| dev | pytest, reportlab | 테스트, `data/generators` PDF 생성 |
 
 ### workspace 형식 (CPA-2)
 
@@ -51,6 +68,18 @@ pytest
 ```bash
 python -m wsformat.check            # 문제가 있으면 "경로: 필드: 이유"를 출력하고 exit 1
 ```
+
+### 이력서 가져오기 (CPA-45)
+
+지원자 이력서(`.pdf`, `.docx`, `.hwp`, `.hwpx`)를 `workspace/my/resume.md`(사실 정보)와 `workspace/my/essays.md`(자기소개서 원문)로 바꿉니다. 원본 파일은 `workspace/` 밖에 두고, 연락처·이메일·주민번호는 모델에 보내기 전에 가립니다. 변환 에이전트(`profile-builder`)는 workspace를 읽기만 하고, 파일 저장은 코드가 합니다.
+
+```bash
+python -m ingest ~/Documents/내이력서.hwp            # → workspace/my/resume.md
+python -m ingest 이력서.pdf -o /tmp/resume.md          # 출력 경로 지정
+python -m ingest 이력서.docx --text-only               # 모델 없이 추출 텍스트만 확인
+```
+
+실행 방법(이벤트 재생, 화면)은 구현이 끝나면 이 자리에 적습니다.
 
 ## 협업 규칙
 

@@ -1,0 +1,117 @@
+{
+  "name": "서지안",
+  "target_role": "프론트엔드 개발자",
+  "career_level": "",
+  "summary": "경영학 전공 후 유통 MD로 일하다 반복 업무 자동화를 계기로 개발을 시작했다. 6개월 부트캠프에서 React·Next.js와 Node.js를 익혀 팀 예약 플랫폼의 프론트엔드를 리드했다. 화면 속도와 사용 흐름을 숫자로 개선하며 풀스택 개발자로 성장하고자 한다.",
+  "skills": [
+    "TypeScript",
+    "JavaScript",
+    "React",
+    "Next.js",
+    "Tailwind CSS",
+    "TanStack Query",
+    "Zustand",
+    "Node.js",
+    "Express",
+    "PostgreSQL",
+    "Prisma",
+    "Git",
+    "Vercel",
+    "Vite",
+    "Jest",
+    "Storybook",
+    "Figma"
+  ],
+  "experiences": [
+    {
+      "organization": "온길유통",
+      "role": "MD",
+      "period": "2025.03 ~ 2026.02",
+      "highlights": [
+        "주간 재고 집계 6시간 → 1시간: 수작업 엑셀 취합을 Google Apps Script로 자동화해 팀 4명이 함께 사용 (개발을 시작한 계기)",
+        "재고 회전일 45일 → 32일: 판매 데이터로 저회전 상품 18개를 정리하고 발주 주기를 조정",
+        "담당 카테고리 월매출 전년 대비 14% 증가: 프로모션 12회 기획·운영, 상품 120여 개 관리"
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "name": "바로예약 — 소규모 공방·스튜디오 예약 플랫폼",
+      "period": "2026.06 ~ 2026.08",
+      "role": "프론트엔드 리드 / 예약 API 개발",
+      "tech": [
+        "Next.js",
+        "TypeScript",
+        "Tailwind CSS",
+        "TanStack Query",
+        "Storybook",
+        "Express",
+        "PostgreSQL",
+        "Prisma",
+        "Vercel"
+      ],
+      "highlights": [
+        "예약 페이지 LCP 3.8초 → 1.6초: 모바일 이탈이 잦던 첫 화면을 분석해 이미지 지연 로딩·라우트별 코드 분할을 적용, Lighthouse 성능 점수 52점 → 91점",
+        "중복 예약 14건 → 0건: QA 중 같은 시간대 중복 예약이 발생해 예약 API에 트랜잭션과 (공방 ID, 시작 시각) 유니크 제약을 추가, 동시 요청 100건 부하 테스트 통과",
+        "화면 개발 기간 평균 2일 → 1일: 화면마다 제각각이던 버튼·입력창을 공통 컴포넌트 23개로 정리하고 Storybook으로 문서화",
+        "시연 2주간 실사용자 41명, 예약 312건 처리: 접수된 오류 제보 3건은 모두 당일 수정 배포"
+      ]
+    },
+    {
+      "name": "모아쓰기 — 오프라인 가계부 PWA",
+      "period": "2026.09 ~ 현재",
+      "role": "기획·디자인·개발 전담",
+      "tech": [
+        "React",
+        "TypeScript",
+        "Vite",
+        "IndexedDB",
+        "Workbox",
+        "Chart.js"
+      ],
+      "highlights": [
+        "오프라인 입력 손실 0건: 지하철 등 오프라인에서 입력이 사라지던 문제를 IndexedDB 임시 저장과 백그라운드 동기화로 해결 (2개월간 입력 1,240건)",
+        "월간 통계 렌더링 1.2초 → 180ms: 거래 3,000건 기준 집계 연산을 Web Worker로 분리하고 결과를 메모이제이션",
+        "지인 베타 사용자 27명: 홈 화면 설치율 63%, 4주 재방문율 48%"
+      ]
+    },
+    {
+      "name": "Hanji UI 오픈소스 기여 — React UI 라이브러리 이슈 수정 2건",
+      "period": "2026.10 ~ 2026.11",
+      "role": "개인 기여",
+      "tech": [
+        "React",
+        "TypeScript",
+        "Vitest"
+      ],
+      "highlights": [
+        "#412 DatePicker 요일 밀림 수정: 한국어 로케일에서 주 시작 요일 계산이 하루 밀리던 버그를 고치고 테스트 6개 추가, v2.3.1에 반영",
+        "#437 Combobox 한글 입력 수정: IME 조합 중 Enter로 항목이 두 번 선택되던 문제를 조합 상태 확인으로 해결, 리뷰 2회 반영 후 병합"
+      ]
+    }
+  ],
+  "education": [
+    {
+      "school": "새솔대학교",
+      "major": "경영학과",
+      "degree": "학사",
+      "period": "2021.03 ~ 2025.02",
+      "gpa": "3.71/4.5"
+    }
+  ],
+  "certifications": [],
+  "awards": [],
+  "activities": [
+    "가온 코드캠프 풀스택 웹 개발 과정 수료 (960시간, 2026.03 ~ 2026.08)"
+  ],
+  "links": [
+    "git.example/seojian",
+    "blog.example/seojian",
+    "moa.example"
+  ],
+  "unclear": [
+    "온길유통 MD 경력은 비개발 직무지만 Experience 섹션에 있어 experiences에 넣었다.",
+    "가온 코드캠프는 Education 표에 있으나 학위 과정이 아니어서 activities로 옮겼다.",
+    "About의 '풀스택으로 성장'은 지향일 뿐이어서 target_role은 머리말의 '프론트엔드 개발자'만 썼다."
+  ]
+}
