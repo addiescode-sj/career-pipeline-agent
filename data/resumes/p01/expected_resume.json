@@ -1,0 +1,108 @@
+{
+  "name": "한도윤",
+  "target_role": "백엔드 개발",
+  "career_level": "신입",
+  "summary": "현장실습 학기제 인턴으로 주문 조회 API 평균 응답 시간을 1.2초에서 0.4초로 줄이고 정산 배치를 리팩터링하며, 측정하고 근거를 남기는 개발의 가치를 체감한 백엔드 신입 지원자다. 공연 예매 서비스에서 Redis 분산락으로 동시성 문제를 해결했고, 캡스톤 프로젝트에서 WebSocket 채팅과 Kafka, Docker·GitHub Actions 기반 배포 자동화를 경험했다. 프론트엔드와 Kubernetes 경험이 없는 점을 보완 중이며, 담당 API의 성능을 숫자로 책임지는 개발자가 되는 것이 목표다.",
+  "skills": [
+    "Java 17",
+    "Spring Boot",
+    "JPA",
+    "MySQL",
+    "Redis",
+    "Docker",
+    "AWS",
+    "EC2",
+    "RDS",
+    "S3",
+    "GitHub Actions"
+  ],
+  "experiences": [
+    {
+      "organization": "모아커머스",
+      "role": "백엔드개발팀 인턴 (현장실습 학기제)",
+      "period": "2026.07 ~ 2026.10",
+      "highlights": [
+        "주문 조회 API 평균 응답 1.2초 → 0.4초 단축 (N+1 쿼리 제거, 복합 인덱스 추가)",
+        "정산 배치 리팩터링 (Spring Batch Step 분리, 전후 결과 비교 테스트 작성)",
+        "GitHub Actions로 PR 단위 빌드·테스트 자동화 구성"
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "name": "공연 예매 서비스",
+      "period": "2025.07 ~ 2025.08",
+      "role": "개인 프로젝트",
+      "tech": [
+        "Java 17",
+        "Spring Boot",
+        "JPA",
+        "MySQL",
+        "Redis"
+      ],
+      "highlights": [
+        "Redis 분산락으로 좌석 중복 예매 방지 (동시 요청 500건 중 중복 0건)"
+      ]
+    },
+    {
+      "name": "캡스톤디자인: 중고거래 채팅 서비스",
+      "period": "2026.03 ~ 2026.06",
+      "role": "4인 팀, 백엔드 담당",
+      "tech": [
+        "Spring Boot",
+        "WebSocket",
+        "Kafka",
+        "MySQL",
+        "Docker"
+      ],
+      "highlights": [
+        "WebSocket 1:1 채팅 구현, 알림을 Kafka로 비동기 처리 (Kafka 입문)"
+      ]
+    },
+    {
+      "name": "취준 알림 봇",
+      "period": "2026.11 ~ 현재",
+      "role": "개인 프로젝트",
+      "tech": [
+        "Python",
+        "Slack",
+        "GitHub Actions"
+      ],
+      "highlights": [
+        "채용 공고를 하루 2회 수집해 조건에 맞으면 Slack 알림"
+      ]
+    }
+  ],
+  "education": [
+    {
+      "school": "윤슬고등학교",
+      "major": "",
+      "degree": "졸업",
+      "period": "2018.03 ~ 2021.02",
+      "gpa": ""
+    },
+    {
+      "school": "가람대학교",
+      "major": "컴퓨터공학과",
+      "degree": "졸업예정",
+      "period": "2021.03 ~ 2027.02",
+      "gpa": "3.87 / 4.5"
+    }
+  ],
+  "certifications": [
+    "정보처리기사",
+    "SQLD",
+    "TOEIC 850점"
+  ],
+  "awards": [
+    "가람대학교 캡스톤디자인 경진대회 우수상"
+  ],
+  "activities": [
+    "교내 개발 동아리 '코드누리'"
+  ],
+  "links": [
+    "git.example/doyun-han",
+    "blog.example/doyun"
+  ],
+  "unclear": []
+}

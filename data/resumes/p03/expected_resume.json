@@ -1,0 +1,134 @@
+{
+  "name": "문채원",
+  "target_role": "",
+  "career_level": "",
+  "summary": "통계학 배경의 인공지능학과 석사과정생으로, 신뢰할 수 있는 데이터로 한국어 언어 모델을 만들고 평가하는 연구를 한다. 한국어 상품 리뷰의 속성 단위 감성 분석, 주석 말뭉치 구축, 한국어 질의응답을 위한 LLM·RAG 평가를 다뤄 왔다. 데이터 엔지니어링 인턴 경험을 바탕으로 재현 가능한 파이프라인과 NLP 연구가 만나는 지점에서 계속 일하고자 한다.",
+  "skills": [
+    "Python",
+    "SQL",
+    "R",
+    "PyTorch",
+    "Hugging Face",
+    "LangChain",
+    "scikit-learn",
+    "FAISS",
+    "Spark",
+    "Airflow",
+    "dbt",
+    "BigQuery",
+    "pandas",
+    "Git",
+    "Linux",
+    "LaTeX",
+    "Label Studio"
+  ],
+  "experiences": [
+    {
+      "organization": "Natural Language Processing Lab, 한별대학교",
+      "role": "Graduate Research Assistant",
+      "period": "2025.03 ~ 현재",
+      "highlights": [
+        "Research on aspect-level sentiment analysis for Korean e-commerce reviews under a lab project on trustworthy Korean NLP",
+        "Proposed an aspect-aware contrastive fine-tuning objective for a Korean RoBERTa-base encoder that raised macro-F1 on the HB-Review test split from 0.842 to 0.871",
+        "Reduced the error rate on reviews containing slang and typos by 18%",
+        "Ran all experiments as versioned PyTorch training scripts on the lab GPU server and maintained the shared preprocessing code for three lab members"
+      ]
+    },
+    {
+      "organization": "데이터숲",
+      "role": "Data Engineering Intern (Data Platform Team)",
+      "period": "2025.12 ~ 2026.02",
+      "highlights": [
+        "Migrated 23 legacy cron-based ETL jobs into Apache Airflow DAGs with explicit task dependencies, retries, and SLA alerts",
+        "Rewrote the daily sales aggregation as incremental dbt models on BigQuery and parallelized independent Spark extraction tasks, cutting the daily batch runtime from 40 min to 12 min",
+        "Added 41 dbt schema and freshness tests, which caught two upstream schema changes before they reached the analytics dashboards"
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "name": "HB-Review: 한국어 상품 리뷰 감성 데이터셋",
+      "period": "2025.03 ~ 2025.08",
+      "role": "",
+      "tech": [
+        "Python",
+        "pandas",
+        "Label Studio",
+        "Hugging Face Datasets"
+      ],
+      "highlights": [
+        "Built a corpus of 48,000 Korean product reviews labeled for 6 aspects (price, quality, delivery, design, size, service) and 3 sentiment polarities, sampled from a partner retailer's anonymized review export",
+        "Wrote a 14-page annotation guideline and coordinated 6 annotators over two rounds; inter-annotator agreement reached Cohen's kappa 0.81",
+        "Released the dataset card and train/dev/test splits at data.example/hb-review"
+      ]
+    },
+    {
+      "name": "Korean Policy QA: LLM Evaluation and RAG Benchmark",
+      "period": "2026.07 ~ 2026.10",
+      "role": "",
+      "tech": [
+        "Python",
+        "LangChain",
+        "FAISS",
+        "Hugging Face",
+        "BM25"
+      ],
+      "highlights": [
+        "Built a RAG pipeline over 3,200 public policy documents and a 600-question Korean evaluation set with gold evidence passages",
+        "Hybrid BM25 + dense retrieval improved Recall@5 from 0.61 to 0.78 compared with dense-only retrieval",
+        "Measured LLM-as-a-judge scores against human ratings (Spearman 0.74) and documented failure cases where the judge rewarded fluent but unsupported answers"
+      ]
+    },
+    {
+      "name": "Seoul Bike-Sharing Demand Forecasting (B.S. capstone)",
+      "period": "2024.03 ~ 2024.12",
+      "role": "modeling lead",
+      "tech": [
+        "R",
+        "Python",
+        "LightGBM",
+        "SQL"
+      ],
+      "highlights": [
+        "Forecast hourly rental demand for 120 stations using weather and calendar features; reduced MAPE from 18.4% (seasonal baseline) to 12.9%",
+        "Presented the results at the department capstone exhibition (team of 3, modeling lead)"
+      ]
+    }
+  ],
+  "education": [
+    {
+      "school": "한별대학교",
+      "major": "인공지능학과",
+      "degree": "석사 (졸업예정)",
+      "period": "2025.03 ~ 2027.02",
+      "gpa": "4.21/4.5"
+    },
+    {
+      "school": "한별대학교",
+      "major": "통계학과",
+      "degree": "학사",
+      "period": "2021.03 ~ 2025.02",
+      "gpa": "3.87/4.5"
+    }
+  ],
+  "certifications": [],
+  "awards": [],
+  "activities": [
+    "[논문] 문채원, 이하준, 김도현. “Aspect-Aware Contrastive Learning for Korean Product Review Sentiment Classification.” In Proceedings of the Nuri Conference on Language Intelligence (NCLI 2026), pp. 112–117, Jun 2026. Oral presentation, first author.",
+    "[포스터] 문채원, 박서윤, 김도현. “HB-Review: A Korean Product Review Corpus with Aspect-Level Sentiment Labels.” Poster, Gaon Workshop on Data-Centric Language Resources (GWDLR 2026), Nov 2026.",
+    "Teaching Assistant, STA2010 Introduction to Statistical Computing, 한별대학교 통계학과 (2025.09 ~ 2025.12)",
+    "Student Volunteer, NCLI 2026 Organizing Committee (2026.06)",
+    "Study Group Mentor, “Python for Data Analysis” study group, 한별대학교 통계학과 (2026.03 ~ 2026.06)"
+  ],
+  "links": [
+    "git.example/chaewon-moon",
+    "blog.example/chaewon",
+    "data.example/hb-review"
+  ],
+  "unclear": [
+    "Publications(국내 학회 논문 1편 [C1], 워크숍 포스터 1편 [P1]): Resume 스키마에 논문 필드가 없어 activities에 [논문]/[포스터] 접두로 넣음(SPEC D3 A)",
+    "Graduate Research Assistant(연구실 소속 석사과정 연구)를 경력(experiences)으로 분류함. 학력의 일부로 볼 수도 있음",
+    "Teaching · Service(조교·학회 자원봉사·스터디 멘토)는 대외활동으로 보고 activities에 넣음",
+    "HB-Review 데이터셋 구축은 연구 경력과 겹치지만 별도 항목으로 적혀 있어 projects에 넣음"
+  ]
+}
