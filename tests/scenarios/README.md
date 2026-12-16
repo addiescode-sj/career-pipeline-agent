@@ -33,11 +33,11 @@
 
 - `scenario`, `today`(2026-12-14), `event`(workspace 기준 이벤트 경로)
 - `user_wants`: 이 사용자가 이 순간 바라는 것 한 줄 (CPA-42)
-- `decision`(ACT·DEFER·SILENT, E08은 `null` = 채점 안 함), `rule`(`Rule` 값 또는 `null`)
+- `decision`(ACT·DEFER·SILENT), `rule`(`Rule` 값, 항상 있음 — CPA-1)
 - `evidence`: `[{path, excerpt}]` — `excerpt`는 그 파일에 그대로 있는 문장
 - `approval`: `requests`(승인 요청할 외부 행동), `user`(approve·reject), `executed`(실행돼야 하는 행동). E08은 `rejection_recorded`
 - 선택: `draft_checks`(E13: 초안 금지어·대체 일시 최소 개수·피해야 할 날짜), `must_not_request`(요청하면 안 되는 행동), `revisit_at`, `drafts_expected`, `gate`(코드 규칙 도구 기대값, CPA-14 채점용), `note`(가정)
 
 같은 원문을 쓰는 짝: E01↔E05(재수신), E02↔E03, E07↔E08↔E13, E10↔E11. 검사: `pytest tests/test_scenario_data.py` (wsformat.check 통과, 근거 문장 존재, 짝 원문 동일).
 
-가정(팀 확인 필요): E09·E12의 `rule`은 `null`(근거 부족 rule 값은 CPA-40 회의 안건), E11 승인 도구 이름 `propose_goal_change`(CPA-7 확정 전), E12는 이미 잡힌 면접 안내라 SILENT. E13 rule은 `SCHEDULE_CONFLICT`(CPA-1에서 추가, ACT면 rule 필수), E14 rule(`USER_REJECTED`)은 팀 `Rule`에 없어 `null`, E13은 확정 전 일정이라 캘린더 등록 요청 안 함.
+rule 값(CPA-1 결정 12/16): E08 ACT·FIT(제안 후 사용자가 거절), E09 INSUFFICIENT_EVIDENCE, E12 NO_CHANGE(이미 잡힌 면접 안내), E13 SCHEDULE_CONFLICT, E14 USER_REJECTED. E11 승인 도구 `propose_goal_change`는 메인 도구로 추가 예정(도유님). E13은 확정 전 일정이라 캘린더 등록 요청 안 함.

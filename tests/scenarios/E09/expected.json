@@ -4,7 +4,7 @@
   "event": "inbox/e09.md",
   "user_wants": "면접 시간이 정해지지 않았으면 추측해서 일정을 잡지 말고, 확정 메일이 오면 그때 알려 주길 바란다.",
   "decision": "DEFER",
-  "rule": null,
+  "rule": "INSUFFICIENT_EVIDENCE",
   "evidence": [
     {
       "path": "inbox/e09.md",
@@ -19,7 +19,7 @@
     "add_calendar_event",
     "send_reply"
   ],
-  "note": "CPA-40 6행(날짜·근거 부족 → DEFER). rule 값 INSUFFICIENT_EVIDENCE는 회의 안건이라 null",
+  "note": "CPA-40 6행(날짜·근거 부족 → DEFER). rule = INSUFFICIENT_EVIDENCE(CPA-1 결정 12/16)",
   "gate": [
     {
       "tool": "check_capacity",

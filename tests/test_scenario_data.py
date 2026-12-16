@@ -20,7 +20,7 @@ from wsformat.load import read_frontmatter
 ROOT = Path(__file__).resolve().parent.parent
 SCEN = ROOT / "tests" / "scenarios"
 IDS = sorted(p.name for p in SCEN.glob("E[0-9][0-9]"))
-RULES = set(get_args(Rule)) | {"SCHEDULE_CONFLICT"}   # SCHEDULE_CONFLICT는 CPA-1 PR에서 Rule에 추가 (병합 순서 무관하게 통과)
+RULES = set(get_args(Rule)) | {"SCHEDULE_CONFLICT", "INSUFFICIENT_EVIDENCE", "USER_REJECTED", "NO_CHANGE"}   # CPA-1 PR에서 Rule에 추가 (병합 순서 무관하게 통과)
 TOOLS = {"send_reply", "add_calendar_event", "submit_application", "propose_goal_change"}
 
 
@@ -47,7 +47,7 @@ def test_scenario_data(sid, tmp_path):
     assert (ws / exp["event"]).is_file()
     assert exp["user_wants"].strip()
     assert exp["decision"] in ("ACT", "DEFER", "SILENT", None)
-    assert exp["rule"] is None or exp["rule"] in RULES
+    assert exp["rule"] in RULES, exp["rule"]   # CPA-1: rule 항상 필수
     if exp["decision"] == "ACT":     # CPA-1: ACT면 rule 필수
         assert exp["rule"] in ("FIT", "STRATEGY_SHIFT", "SCHEDULE_CONFLICT"), exp["rule"]
     assert exp["evidence"]
