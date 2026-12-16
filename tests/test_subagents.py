@@ -159,10 +159,22 @@ def test_gate_skips_rules_without_input(monkeypatch):
     assert len(r.skipped) == 2
 
 
-def test_gate_need_info_when_rule_missing():
-    # 규칙 본체(CPA-34~37)가 아직 없으면 메인이 DEFER하도록 NEED_INFO
+def test_gate_need_info_when_rule_missing(monkeypatch):
+    # 규칙 본체가 NotImplementedError를 던지면 메인이 DEFER하도록 NEED_INFO
+    def missing(*a, **k):
+        raise NotImplementedError
+    monkeypatch.setattr(sub_tools.checks, "check_duplicate", missing)
     r = sub_tools.gate("/inbox/e01.md", "nuri-lab", "backend", "2026-12-14")
     assert r.status == "NEED_INFO" and "check_duplicate" in r.reason
+
+
+def test_gate_with_real_rules():
+    # 실제 규칙(CPA-12)과 연결: 기본 workspace 한빛페이는 2027-04-20까지 쿨타임, 코어웍스 server 공고는 기간 통과
+    r = sub_tools.gate("", "hanbit-pay", "backend", "2026-12-14")
+    assert r.blocked and r.rule == "COOLDOWN"
+    r = sub_tools.gate("", "core-works", "server", "2026-12-14")
+    timeline = [c for c in r.checks if c.rule == "TIMELINE"]
+    assert timeline and not timeline[0].blocked, timeline
 
 
 # ---- 메인 → 서브에이전트 경로 ----

@@ -19,7 +19,8 @@ def gate(event_path: str, company_slug: str, job_id: str, today: str) -> GateRep
     steps = [
         ("check_duplicate", (event_path,), bool(event_path), "이벤트 경로 없음"),
         ("check_cooldown", (company_slug, today), bool(company_slug), "회사 폴더를 찾지 못함"),
-        ("check_timeline", (job_id, today), bool(job_id), "기존 공고 job_id 없음 (새 공고)"),
+        ("check_timeline", (f"{company_slug}/{job_id}", today), bool(company_slug and job_id),
+         "기존 공고 job_id 없음 (새 공고)"),  # 규칙 도구의 공고 id 형식은 <slug>/<job-id> (CPA-12)
         ("check_capacity", (today,), True, ""),
     ]
     results: list[GateResult] = []
