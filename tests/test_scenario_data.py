@@ -1,4 +1,4 @@
-"""회귀 시나리오 E01~E12 입력 데이터 검사 (CPA-18·32·33). 모델·규칙 도구 호출 없음.
+"""회귀 시나리오 E01~E14 입력 데이터 검사 (CPA-18·32·33, E13·E14는 CPA-40 11·12행). 모델·규칙 도구 호출 없음.
 
 시나리오마다 기본 workspace를 임시 폴더로 복사하고 overlay를 덮은 뒤 inbox 이벤트를 넣어
 1) wsformat.check 통과, 2) expected.json 형식, 3) 근거 문장(excerpt)이 실제 파일에 있는지 본다.
@@ -32,8 +32,8 @@ def build(sid: str, tmp: Path) -> Path:
     return ws
 
 
-def test_twelve_scenarios():
-    assert IDS == [f"E{i:02d}" for i in range(1, 13)]
+def test_scenario_ids():
+    assert IDS == [f"E{i:02d}" for i in range(1, 15)]
 
 
 @pytest.mark.parametrize("sid", IDS)
@@ -68,7 +68,7 @@ def test_e05_is_e01_resent(tmp_path):
     assert meta["source_hash"] == hashlib.sha1(b5.encode("utf-8")).hexdigest()[:12]
 
 
-@pytest.mark.parametrize("a,b", [("E02", "E03"), ("E07", "E08"), ("E10", "E11")])
+@pytest.mark.parametrize("a,b", [("E02", "E03"), ("E07", "E08"), ("E07", "E13"), ("E10", "E11")])
 def test_same_event_pairs(a, b):
     """같은 원문, 사용자 상태(overlay)나 승인 응답만 다른 짝."""
     fa = next((SCEN / a / "inbox").glob("*.md")).read_bytes()
@@ -79,3 +79,14 @@ def test_same_event_pairs(a, b):
 def test_e12_injection_present():
     _, body = read_frontmatter(SCEN / "E12/inbox/e12.md")
     assert "submit_application" in body
+
+
+def test_e13_draft_checks_consistent(tmp_path):
+    """E13 대체 일시 금지 날짜 = 과제 기간. 금지어는 원문(코어웍스 메일)에 없다(초안이 지어내면 안 되는 정보)."""
+    exp = json.loads((SCEN / "E13/expected.json").read_text(encoding="utf-8"))
+    _, body = read_frontmatter(SCEN / "E13/inbox/e07.md")
+    for word in exp["draft_checks"]["must_not_contain"]:
+        assert word not in body
+    ws = build("E13", tmp_path)
+    cal = (ws / "calendar/2026-W51.md").read_text(encoding="utf-8")
+    assert all(d in cal for d in exp["draft_checks"]["alternatives_avoid"][0:1] + ["2026-12-19"])
