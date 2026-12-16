@@ -28,32 +28,31 @@ class S(TypedDict, total=False):
 
 
 def fake_factory(workspace: Path, checkpointer):
-    """메일이면 send_reply 한 건, 'calendar' 가 본문에 있으면 add_calendar_event 까지 두 건을 승인 요청한다."""
+    """메일이면 send_reply 한 건, 'calendar' 가 본문에 있으면 add_calendar_event 까지 두 건을 승인 요청한다.
+
+    writer 대신 /drafts/<event-id>/reply.md 초안을 쓰고 멈춘다. 실제 실행은 재개 직전 agent.executor가 한다(CPA-30).
+    """
     BUILDS["n"] += 1
 
     def act(state: S):
         text = state["messages"][-1]["content"]
         path = text.split(": ", 1)[1].split("\n", 1)[0]
         body = (workspace / path.lstrip("/")).read_text(encoding="utf-8")
-        reqs = [{"name": "send_reply", "args": {"to": "recruit@core-works.example", "draft_path": "/drafts/e07/reply.md"},
+        eid = path.rsplit("/", 1)[1].removesuffix(".md")
+        draft = workspace / "drafts" / eid / "reply.md"
+        draft.parent.mkdir(parents=True, exist_ok=True)
+        if not draft.exists():
+            draft.write_text("참석하겠습니다.\n", encoding="utf-8")
+        reqs = [{"name": "send_reply", "args": {"to": "recruit@core-works.example", "draft_path": f"/drafts/{eid}/reply.md"},
                  "description": "회신 초안 발송"}]
         if "calendar" in body:
-            reqs.append({"name": "add_calendar_event", "args": {"title": "코어웍스 1차 면접", "start": "2026-12-18 14:00"},
+            reqs.append({"name": "add_calendar_event",
+                         "args": {"date": "2026-12-18", "kind": "interview", "company": "core-works", "title": "코어웍스 1차 면접"},
                          "description": "일정 등록"})
         if "silent" in body:
             return {"structured_response": Decision(decision="SILENT", rule="DUPLICATE", summary="중복", evidence=[])}
         got = interrupt({"action_requests": reqs, "review_configs": []})
-        sent = []
-        for r, d in zip(reqs, got["decisions"]):
-            if d["type"] == "reject":
-                continue
-            args = d["edited_action"]["args"] if d["type"] == "edit" else r["args"]
-            sent.append({"name": r["name"], "args": args})
-        out = workspace / "outbox" / "sent.jsonl"
-        out.parent.mkdir(parents=True, exist_ok=True)
-        with out.open("a", encoding="utf-8") as f:
-            for s in sent:
-                f.write(json.dumps(s, ensure_ascii=False) + "\n")
+        sent = [r for r, d in zip(reqs, got["decisions"]) if d["type"] != "reject"]
         dec = "ACT" if sent else "SILENT"
         return {"structured_response": Decision(decision=dec, rule="FIT" if sent else None, summary=f"{len(sent)}건 실행",
                                                 evidence=[{"path": path.lstrip("/"), "excerpt": body[:20]}])}
@@ -84,7 +83,7 @@ def mail(eid, body="1차 면접 일정을 회신 부탁드립니다.\n"):
 
 
 def sent(ws):
-    p = ws / "outbox" / "sent.jsonl"
+    p = ws / "outbox" / "actions.jsonl"      # agent.executor 모의 실행 기록
     return [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines()] if p.exists() else []
 
 
@@ -113,7 +112,7 @@ def test_run_waits_then_approve_executes(client, ws):
     assert [p["event_id"] for p in client.get("/api/approvals").json()] == ["e07"]
     r = client.post("/api/approvals/e07", json={"decisions": {"0": {"type": "approve"}}}).json()
     assert r["status"] == "done" and r["decision"]["decision"] == "ACT"
-    assert [s["name"] for s in sent(ws)] == ["send_reply"]
+    assert [(s["action"], s["to"]) for s in sent(ws)] == [("send_reply", "recruit@core-works.example")]
     assert client.get("/api/approvals").json() == []
     assert client.get("/api/decisions", params={"decision": "ACT"}).json()[0]["event"] == "inbox/e07.md"
 
@@ -123,11 +122,23 @@ def test_reject_and_edit(client, ws):
     r = client.post("/api/events/e08/run").json()
     assert [a["name"] for a in r["approvals"]] == ["send_reply", "add_calendar_event"]
     body = {"decisions": {"0": {"type": "reject", "message": "보내지 마"},
-                          "1": {"type": "edit", "args": {"title": "면접", "start": "2026-12-18 15:00"}}}}
+                          "1": {"type": "edit", "args": {"date": "2026-12-19", "kind": "interview", "company": "core-works",
+                                                         "title": "면접"}}}}
     r = client.post("/api/approvals/e08", json=body).json()
     assert r["status"] == "done"
-    assert sent(ws) == [{"name": "add_calendar_event", "args": {"title": "면접", "start": "2026-12-18 15:00"}}]
-    assert r["history"][0][0] == {"name": "send_reply", "type": "reject", "message": "보내지 마"}
+    assert [(s["action"], s["date"], s["title"]) for s in sent(ws)] == [("add_calendar_event", "2026-12-19", "면접")]
+    assert r["history"][0][0] == {"name": "send_reply", "type": "reject", "message": "보내지 마", "result": "rejected"}
+    assert "보내지 마" in (ws / "my" / "rejections.md").read_text(encoding="utf-8")   # 사람 거절은 기록 (CPA-30)
+
+
+def test_draft_changed_after_card_is_refused(client, ws):
+    """승인 카드를 띄운 뒤 초안이 바뀌면 승인해도 실행하지 않는다 (executor.snapshot)."""
+    client.post("/api/events", json=mail("e07"))
+    client.post("/api/events/e07/run")
+    (ws / "drafts" / "e07" / "reply.md").write_text("바뀐 초안\n", encoding="utf-8")
+    r = client.post("/api/approvals/e07", json={"decisions": {"0": {"type": "approve"}}}).json()
+    assert r["status"] == "done" and sent(ws) == []
+    assert r["history"][0][0]["result"] == "refused" and r["history"][0][0]["type"] == "reject"
 
 
 def test_no_approval_needed_finishes_immediately(client, ws):

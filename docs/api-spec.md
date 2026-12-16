@@ -33,7 +33,8 @@ POST /api/approvals/{id}         → 다시 waiting_approval 이면 반복, done
 - 대기 중인 요청 **전부**에 결정을 보내야 합니다. 하나라도 빠지거나 형식이 틀리면 422이고 아무것도 실행하지 않습니다.
 - 대기 상태는 `logs/pending/<event-id>.json` + `logs/checkpoints.sqlite`에 남아서, 서버를 다시 켜도 이어 갈 수 있습니다.
 - 실행·재개는 한 번에 하나씩 돕니다(서버 안 잠금). 이미 승인 대기 중인 이벤트를 다시 run 하면 409입니다.
-- 이 API는 판단·검증을 하지 않습니다. 침묵 규칙은 gatekeeper(PR #9, `rules.checks`), 실행 직전 재검증은 도구·Action Executor(CPA-30·40) 몫입니다.
+- 이 API는 판단을 하지 않습니다. 침묵 규칙은 gatekeeper(`rules.checks`) 몫입니다.
+- 외부 행동은 `agent.executor`(CPA-30)가 합니다. 승인 카드를 띄울 때 `executor.snapshot`으로 초안 sha256을 `logs/pending/<id>.json`의 `snapshots`에 저장하고, 재개 직전 `executor.apply`가 재검증·모의 실행(`outbox/actions.jsonl`, 캘린더, 지원 기록)합니다. 재검증에 실패한 결정은 `reject`로 바뀌어 에이전트에 넘어가고, 사람이 거절한 행동은 `my/rejections.md`에 기록됩니다. 결과는 `history`의 각 항목 `result`(executed·refused·rejected)에 남습니다.
 
 ### 실행 결과 (`run`·`approvals/{id}` 공통)
 

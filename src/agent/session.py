@@ -21,6 +21,7 @@ from typing import Any, Callable
 from wsformat.load import read_frontmatter
 from wsformat.schema import InboxEvent
 
+from . import executor
 from .prompts import EVENT_MESSAGE
 
 EVENT_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -102,6 +103,8 @@ def _step(workspace: Path, agent, cfg: dict, pend: dict, state: dict) -> dict:
     pp = pending_path(workspace, pend["event_id"])
     if approvals:
         pend["approvals"] = approvals
+        # 승인 카드를 띄우는 시점의 초안 해시. 승인 뒤 초안이 바뀌면 실행을 거부한다 (CPA-30 executor)
+        pend["snapshots"] = executor.snapshot(pend["event_id"], approvals, workspace)
         pp.parent.mkdir(parents=True, exist_ok=True)
         pp.write_text(json.dumps(pend, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
         return _result("waiting_approval", pend, state, approvals)
@@ -157,6 +160,8 @@ def resume_event(event_id: str, decisions: dict[int, dict], *, workspace: Path, 
 
     agent = agent_factory(Path(workspace), checkpointer)
     cfg = {"configurable": {"thread_id": pend["thread_id"]}}
-    pend["history"].append([{"name": r["name"], **h} for r, h in zip(reqs, hitl)])
+    # 재개 직전 재검증 + 모의 실행 (CPA-30). 재검증 실패는 reject로 바뀌어 돌아오고, 사람 거절은 my/rejections.md에 기록된다
+    hitl, results = executor.apply(event_id, reqs, hitl, workspace=Path(workspace), snapshots=pend.get("snapshots"))
+    pend["history"].append([{"name": r["name"], **h, "result": res["status"]} for r, h, res in zip(reqs, hitl, results)])
     state = agent.invoke(Command(resume={"decisions": hitl}), cfg)
     return _step(Path(workspace), agent, cfg, pend, state)
