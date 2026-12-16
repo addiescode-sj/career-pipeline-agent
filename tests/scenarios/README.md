@@ -40,4 +40,4 @@
 
 같은 원문을 쓰는 짝: E01↔E05(재수신), E02↔E03, E07↔E08↔E13, E10↔E11. 검사: `pytest tests/test_scenario_data.py` (wsformat.check 통과, 근거 문장 존재, 짝 원문 동일).
 
-가정(팀 확인 필요): E09·E12의 `rule`은 `null`(근거 부족 rule 값은 CPA-40 회의 안건), E11 승인 도구 이름 `propose_goal_change`(CPA-7 확정 전), E12는 이미 잡힌 면접 안내라 SILENT. E13·E14의 rule(`SCHEDULE_CONFLICT`·`USER_REJECTED`)은 팀 `Rule`에 없어 `null`, E13은 확정 전 일정이라 캘린더 등록 요청 안 함.
+가정(팀 확인 필요): E09·E12의 `rule`은 `null`(근거 부족 rule 값은 CPA-40 회의 안건), E11 승인 도구 이름 `propose_goal_change`(CPA-7 확정 전), E12는 이미 잡힌 면접 안내라 SILENT. E13 rule은 `SCHEDULE_CONFLICT`(CPA-1에서 추가, ACT면 rule 필수), E14 rule(`USER_REJECTED`)은 팀 `Rule`에 없어 `null`, E13은 확정 전 일정이라 캘린더 등록 요청 안 함.
