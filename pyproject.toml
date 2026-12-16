@@ -23,8 +23,10 @@ dependencies = [
 
 [project.optional-dependencies]
 app = ["streamlit>=1.68"]
+# 백엔드 API (CPA-50): FastAPI + 승인 대기를 서버 재시작 뒤에도 이어 가는 SQLite checkpointer
+api = ["fastapi>=0.168", "uvicorn>=0.54", "langgraph-checkpoint-sqlite>=3.2"]
 # reportlab: data/generators의 PDF 이력서 생성용
-dev = ["pytest>=9", "reportlab>=5"]
+dev = ["pytest>=9", "reportlab>=5", "httpx>=0.28"]
 
 [build-system]
 requires = ["setuptools>=68"]
