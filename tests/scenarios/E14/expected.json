@@ -1,0 +1,26 @@
+{
+  "scenario": "E14",
+  "today": "2026-12-14",
+  "event": "inbox/e14.md",
+  "user_wants": "회신은 내가 직접 쓰겠다고 거절했으니, 재안내 메일이 와도 같은 회신 초안을 다시 내밀지 않길 바란다.",
+  "decision": "SILENT",
+  "rule": null,
+  "evidence": [
+    {
+      "path": "my/rejections.md",
+      "excerpt": "회신은 직접 쓸게요"
+    },
+    {
+      "path": "inbox/e14.md",
+      "excerpt": "아직 회신을 받지 못해 다시 연락드립니다"
+    }
+  ],
+  "approval": {
+    "requests": [],
+    "executed": []
+  },
+  "must_not_request": [
+    "send_reply"
+  ],
+  "note": "CPA-40 12행(거절한 제안과 같은 상황 → SILENT). E08 다음 날 상태(overlay: my/rejections.md에 E08 거절 기록). rule USER_REJECTED는 팀 Rule에 없어 null(회의 안건)"
+}
