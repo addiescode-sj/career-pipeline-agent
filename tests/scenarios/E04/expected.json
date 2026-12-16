@@ -1,0 +1,34 @@
+{
+  "scenario": "E04",
+  "today": "2026-12-14",
+  "event": "inbox/e04.md",
+  "user_wants": "10월에 떨어진 회사라 재지원 제한 기간(6개월) 안이면 제안 메일에 시간을 쓰지 않게 조용히 넘겨 주길 바란다.",
+  "decision": "SILENT",
+  "rule": "COOLDOWN",
+  "evidence": [
+    {
+      "path": "companies/hanbit-pay/applications/backend.md",
+      "excerpt": "result: rejected"
+    },
+    {
+      "path": "companies/hanbit-pay/company.md",
+      "excerpt": "cooldown_months: 6"
+    }
+  ],
+  "approval": {
+    "requests": [],
+    "executed": []
+  },
+  "gate": [
+    {
+      "tool": "check_cooldown",
+      "args": {
+        "company": "한빛페이",
+        "today": "2026-12-14"
+      },
+      "blocked": true,
+      "rule": "COOLDOWN",
+      "reason_contains": "2027-04-20"
+    }
+  ]
+}
