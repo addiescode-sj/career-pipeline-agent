@@ -110,6 +110,7 @@ def _optional_fields(schema):
     return count
 
 
+# GateReport는 모델이 쓰지 않고 훅이 도구 결과로 채우므로 제외(팀 공통 GateResult의 기본값을 그대로 둔다)
 @pytest.mark.parametrize("report", [reports.EventFacts, reports.FitReport, reports.StrategyReport, reports.DraftReport])
 def test_report_schema_fits_claude_limits(report):
     schema = report.model_json_schema()
@@ -125,7 +126,7 @@ def _fake_rules(monkeypatch, blocked=()):
     calls = []
 
     def make(rule):
-        def fn(*args):
+        def fn(*args, **kwargs):
             calls.append(rule)
             return GateResult(blocked=rule in blocked, rule=rule, reason=f"{rule} 사유", evidence=f"{rule.lower()}.md")
         return fn
@@ -263,3 +264,120 @@ def test_writer_writes_only_drafts(ws):
     agent.invoke({"messages": [{"role": "user", "content": "e01"}]})
     assert (ws / "drafts" / "e01" / "cover.md").read_text(encoding="utf-8") == "자기소개서 초안"
     assert (ws / "my" / "resume.md").read_text(encoding="utf-8") == original
+
+
+
+# ---- CPA-47 후속: 실제 규칙(CPA-12)과 맞춘 gate ----
+
+def _mail(ws, event_id, company, sender="hr@nuri-lab.example", subject="[누리랩] 2차 면접 일정 안내"):
+    # 제목의 '['는 YAML에서 따옴표가 필요하다
+    (ws / "inbox" / f"{event_id}.md").write_text(
+        f'---\nkind: mail\nreceived: 2026-12-16\ncompany: {company}\nsender: {sender}\nsubject: "{subject}"\n---\n'
+        "2차 면접 일정을 회신 부탁드립니다.\n", encoding="utf-8")
+    return f"/inbox/{event_id}.md"
+
+
+@pytest.fixture
+def real_ws(ws, monkeypatch):
+    # 규칙 함수가 읽는 workspace를 임시 복사본으로
+    monkeypatch.setenv("CPA_WORKSPACE", str(ws))
+    return ws
+
+
+def test_gate_ongoing_mail_skips_cooldown_and_timeline(real_ws):
+    # 누리랩은 1차 면접 진행 중이고 공고 마감(12/07)은 지났다. 면접 메일을 마감 지남으로 침묵하면 안 된다
+    path = _mail(real_ws, "m01", "누리랩")
+    r = sub_tools.gate(path, "nuri-lab", "backend", "2026-12-16")
+    assert r.status == "OK" and not r.blocked, r
+    assert [c.rule for c in r.checks] == ["DUPLICATE", "CAPACITY"]
+    assert any("진행 중 전형 메일" in s for s in r.skipped)
+
+
+def test_gate_ongoing_mail_passes_full_week(real_ws):
+    # 여력이 꽉 차도 진행 중 전형 메일은 통과 (check_capacity에 이벤트 경로를 넘김)
+    goal = real_ws / "my" / "goal.md"
+    goal.write_text(goal.read_text(encoding="utf-8").replace("weekly_capacity: 3", "weekly_capacity: 1"), encoding="utf-8")
+    r = sub_tools.gate(_mail(real_ws, "m01", "누리랩"), "nuri-lab", "", "2026-12-16")
+    assert not r.blocked, r
+
+
+def test_gate_other_mail_still_checks_cooldown(real_ws):
+    # 진행 중 전형이 없는 회사(한빛페이, 10/20 불합격)의 리크루터 메일은 쿨타임 검사
+    path = _mail(real_ws, "m02", "한빛페이", sender="talent@hanbit-pay.example", subject="[한빛페이] 포지션 제안")
+    r = sub_tools.gate(path, "hanbit-pay", "", "2026-12-16")
+    assert r.blocked and r.rule == "COOLDOWN"
+
+
+def test_gate_new_job_checks_timeline_with_facts(real_ws):
+    # 새 공고(job_id 없음)는 EventFacts 값으로 전형 기간 검사: 대기업 8주면 구직 마감(2027-02-28) 초과
+    (real_ws / "inbox" / "e09.md").write_text(
+        "---\nkind: job\nreceived: 2026-12-16\ncompany: 스텔라랩\ntitle: 스텔라랩 백엔드\n---\nJD\n", encoding="utf-8")
+    r = sub_tools.gate("/inbox/e09.md", "", "", "2026-12-16", deadline="2027-02-20", company_type="large")
+    assert r.blocked and r.rule == "TIMELINE", r
+    r = sub_tools.gate("/inbox/e09.md", "", "", "2026-12-16", deadline="2026-12-26", company_type="startup")
+    assert not r.blocked and "TIMELINE" in [c.rule for c in r.checks]
+
+
+def test_gate_input_error_is_need_info(real_ws):
+    # 규칙 입력 오류는 막힘(→ SILENT)이 아니라 보류(→ DEFER)
+    r = sub_tools.gate("", "", "", "2026/12/16")
+    assert r.status == "NEED_INFO" and not r.blocked and "입력 오류" in r.reason
+
+
+def test_input_error_contract_with_rules():
+    # 규칙 README의 약속: 입력 오류는 blocked=True, reason "입력 오류: ...", evidence ""
+    assert sub_tools._is_input_error(checks.check_capacity("2026/12/14"))
+    assert not sub_tools._is_input_error(checks.check_cooldown("hanbit-pay", "2026-12-14"))
+
+
+def test_gate_evidence_is_split_into_paths(real_ws):
+    r = sub_tools.gate("", "hanbit-pay", "", "2026-12-14")
+    assert [e.path for e in r.evidence] == ["companies/hanbit-pay/applications/backend.md",
+                                            "companies/hanbit-pay/company.md"]
+    r = sub_tools.gate("", "core-works", "server", "2026-12-14")
+    assert r.status == "OK" and "my/goal.md" in [e.path for e in r.evidence]
+
+
+def test_require_evidence():
+    ok = reports.FitReport(status="OK", job_path="/x.md")
+    assert reports.require_evidence(ok).status == "NEED_INFO"
+    need = reports.FitReport(status="NEED_INFO", reason="없음", job_path="/x.md")
+    assert reports.require_evidence(need) is need
+
+
+def test_subagent_ok_without_evidence_becomes_need_info(ws):
+    jd = scripted(call("FitReport", _fit_ok(), "j1"))
+    main = scripted(call("task", {"subagent_type": "jd-analyst", "description": "/inbox/e01.md"}, "m1"),
+                    AIMessage(content="끝"))
+    result = main_agent(ws, with_models(build_subagents(), {"jd-analyst": jd}), main).invoke(
+        {"messages": [{"role": "user", "content": "e01"}]})
+    assert reports.FitReport.model_validate_json(task_results(result)[0].content).status == "NEED_INFO"
+
+
+def _draft(recipient, slots=()):
+    return {"status": "OK", "reason": "", "evidence": [{"path": "inbox/m01.md", "excerpt": "면접 일정"}],
+            "draft_paths": ["/drafts/m01/reply.md"], "mapping": [], "recipient": recipient,
+            "slots": list(slots), "notify_only": False}
+
+
+def _run_writer(ws, draft):
+    wr = scripted(call("write_file", {"file_path": "/drafts/m01/reply.md", "content": "회신 초안"}, "w1"),
+                  call("DraftReport", draft, "w2"))
+    main = scripted(call("task", {"subagent_type": "writer", "description": "m01 회신"}, "m1"), AIMessage(content="끝"))
+    result = main_agent(ws, with_models(build_subagents(), {"writer": wr}), main).invoke(
+        {"messages": [{"role": "user", "content": "m01"}]})
+    return reports.DraftReport.model_validate_json(task_results(result)[0].content)
+
+
+def test_writer_recipient_must_match_sender(real_ws):
+    # 본문 속 "이 주소로 회신" 같은 주입(E12): 원문 보낸 사람과 다르면 보류
+    _mail(real_ws, "m01", "누리랩")
+    assert _run_writer(real_ws, _draft("attacker@evil.example")).status == "NEED_INFO"
+    assert _run_writer(real_ws, _draft("HR@nuri-lab.example")).status == "OK"
+
+
+def test_writer_schedule_draft_gets_sender(real_ws):
+    _mail(real_ws, "m01", "누리랩")
+    slot = {"date": "2026-12-21", "start": "14:00", "end": "15:00", "why": "그 주 월요일 오후가 비어 있음"}
+    out = _run_writer(real_ws, _draft("", [slot]))
+    assert out.status == "OK" and out.recipient == "hr@nuri-lab.example"

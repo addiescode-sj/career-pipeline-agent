@@ -79,3 +79,37 @@ def test_unclosed_frontmatter(tmp_path):
 def test_essays_file_required(ws):
     (ws / "my/essays.md").unlink()
     assert "my/essays.md: 파일이 없습니다" in check(ws)
+
+
+
+# ---- 일정 시각·기간, 가용 시간 입력 (CPA-47 후속) ----
+
+def _week(ws, items_yaml):
+    p = ws / "calendar" / "2026-W51.md"
+    p.write_text(f"---\nweek_start: 2026-12-14\nitems:\n{items_yaml}---\n", encoding="utf-8")
+    return p
+
+
+def test_calendar_time_and_period(ws):
+    _week(ws, "  - {date: 2026-12-15, end_date: 2026-12-19, kind: test, company: core-works, title: 과제}\n"
+              "  - {date: 2026-12-18, start: '14:00', end: '15:00', kind: interview, company: nuri-lab, title: 면접}\n")
+    assert check(ws) == []
+    week = load_week(ws, date(2026, 12, 14))
+    assert week.items[0].end_date == date(2026, 12, 19) and week.items[1].start == "14:00"
+    assert week.load() == 2  # 기간 일정도 1건
+
+
+def test_calendar_time_needs_quotes(ws):
+    # 따옴표 없는 14:00은 YAML이 숫자 840으로 읽는다 → 조용히 틀리지 않고 오류
+    _week(ws, "  - {date: 2026-12-18, start: 14:00, kind: interview, title: 면접}\n")
+    assert check(ws)
+
+
+def test_calendar_period_order(ws):
+    _week(ws, "  - {date: 2026-12-19, end_date: 2026-12-15, kind: test, title: 과제}\n")
+    assert check(ws)
+
+
+def test_goal_available_time_defaults():
+    goal = load_goal(BASE)
+    assert goal.daily_hours == 4 and goal.rest_days == ["sat", "sun"]

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from .common import HAIKU, READ_ONLY, resolve_model, structured
+from .hooks import EvidenceRequired
 from .reports import EventFacts
 
 NAME = "intake"
@@ -42,5 +43,6 @@ def spec() -> dict:
         "model": model,
         "tools": [],  # 비워 두지 않으면 메인의 도구(외부 행동 포함)를 물려받는다
         "permissions": READ_ONLY,
+        "middleware": [EvidenceRequired()],
         "response_format": structured(model, EventFacts),
     }

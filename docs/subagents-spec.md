@@ -36,7 +36,7 @@ intake ─▶ gatekeeper ─┬─▶ jd-analyst ─┬─▶ writer
 | 단계 | task 설명에 넣을 값 | 다음 단계 조건 |
 | --- | --- | --- |
 | intake | 이벤트 경로, 오늘 날짜 | 항상 gatekeeper로. NEED_INFO면 DEFER |
-| gatekeeper | event_path, company_slug, job_id, today (EventFacts 값 그대로) | `blocked=true`면 그 rule로 SILENT/DEFER하고 끝. NEED_INFO면 DEFER |
+| gatekeeper | event_path, company_slug, job_id, today, 새 공고면 deadline·process_weeks·company_type (EventFacts 값 그대로) | `blocked=true`면 그 rule로 SILENT/DEFER하고 끝. NEED_INFO면 DEFER |
 | jd-analyst · strategist | 공고 경로(새 공고면 이벤트 경로), 공고 직무, 오늘 날짜 | 공고 이벤트(`kind=job`)일 때만. 서로 의존이 없어 동시에 호출 |
 | writer | event-id, 초안 종류, 반영할 요건과 근거(FitReport에서) | 지원·회신하기로 했을 때만 |
 
@@ -47,17 +47,25 @@ intake ─▶ gatekeeper ─┬─▶ jd-analyst ─┬─▶ writer
 
 | Report 값 | Decision |
 | --- | --- |
-| 어느 Report든 `status=NEED_INFO` | `decision=DEFER`, summary에 reason |
+| 어느 Report든 `status=NEED_INFO` (규칙 입력 오류, 근거 없음, 수신자 불일치 포함) | `decision=DEFER`, summary에 reason |
 | GateReport `blocked=true`, rule=CAPACITY | `DEFER`, `rule=CAPACITY` |
 | GateReport `blocked=true`, 그 밖의 rule | `SILENT`, 같은 rule |
 | StrategyReport `verdict=ROLE_MISMATCH` | `SILENT`, `rule=ROLE_MISMATCH` |
 | StrategyReport `verdict=STRATEGY_SHIFT` | `ACT`, `rule=STRATEGY_SHIFT` (직무 확장 승인 요청) |
 | 그 밖에 초안을 만든 경우 | `ACT`, `rule=FIT`, `draft_paths`는 DraftReport 값 |
+| DraftReport `notify_only=true` | `ACT`, `draft_paths` 빈 목록 (알림 전용, CPA-40 제안) |
 
 각 Report의 `evidence`는 Decision의 `evidence`로 그대로 모은다.
 
 ## 범위 밖으로 전달한 것
 
 - deepagents는 `general-purpose` 서브에이전트를 자동으로 추가하고, 이 서브에이전트는 메인 도구를 전부 물려받는다. build.py에서 꺼야 한다(CPA-6·7).
-- 새 공고는 replay가 `companies/`로 옮기기 전에는 job_id가 없다. 그래서 run_gate가 `check_timeline`을 건너뛴다(skipped에 기록). EventFacts의 `company_type`·`process_weeks`로 판정하려면 `check_timeline`의 입력을 정해야 한다(CPA-36).
-- `check_cooldown`의 `company` 인자로 회사 폴더 이름(slug)을 넘긴다(CPA-35).
+
+## run_gate가 규칙을 고르는 방법 (CPA-47 후속, 2026-12-16)
+
+- 진행 중 전형 회사의 메일(inbox frontmatter `company`의 지원이 `in_progress`)은 새 지원 판단이 아니므로 쿨타임·전형 기간을 건너뛴다. 판단은 LLM 분류가 아니라 파일로 한다. 그 밖의 메일(리크루터 권유 등)은 쿨타임을 검사한다.
+- 기존 공고는 `check_timeline("<slug>/<job-id>", today)`, 새 공고(kind: job, job_id 없음)는 `check_timeline("", today, deadline=, process_weeks=, company_type=)`.
+- `check_capacity(today, event_path)`: 진행 중 전형 메일은 여력과 무관하게 통과.
+- 규칙 결과가 `blocked=true`이고 reason이 `입력 오류`로 시작하면 막힘이 아니라 `NEED_INFO`(→ DEFER).
+- 근거는 `GateResult.evidence`(", "로 이은 경로)를 나눠 `Evidence` 목록으로 채운다. 근거가 빈 OK Report는 훅이 NEED_INFO로 바꾼다(모든 서브에이전트).
+- writer의 `recipient`는 원문 메일 `sender`와 대조한다. 다르면 NEED_INFO(본문 속 다른 주소 주입 방지, E12).

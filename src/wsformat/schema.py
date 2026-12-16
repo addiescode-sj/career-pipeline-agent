@@ -4,10 +4,13 @@ from __future__ import annotations
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # 영문 kebab-case. 폴더·파일 이름에 쓴다.
 SLUG = r"^[a-z0-9]+(-[a-z0-9]+)*$"
+# 24시간 HH:MM. YAML에서는 따옴표 필수: 따옴표 없는 14:00은 PyYAML이 정수(60진수 840)로 읽는다
+HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
+Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
 
 class _Strict(BaseModel):
@@ -25,6 +28,8 @@ class Goal(_Strict):
     regions: list[str] = Field(default_factory=list)
     started_at: date
     adjacent_roles: list[str] = Field(default_factory=list, description="진행이 늦을 때 넓힐 수 있는 유사 직무 (E11)")
+    daily_hours: float = Field(default=4, gt=0, le=24, description="하루 준비 가능 시간 (가용 시간 계산 입력, CPA-39)")
+    rest_days: list[Weekday] = Field(default_factory=lambda: ["sat", "sun"], description="쉬는 요일. 이날은 가용 시간 0")
 
 
 class ResumeMeta(_Strict):
@@ -103,6 +108,17 @@ class CalendarItem(_Strict):
     kind: Literal["document", "test", "interview", "prep", "other"]
     company: str = Field(default="", description="회사 slug")
     title: str
+    start: str | None = Field(default=None, pattern=HHMM, description="시작 시각 'HH:MM' (따옴표 필수). 없으면 종일")
+    end: str | None = Field(default=None, pattern=HHMM, description="끝 시각 'HH:MM' (따옴표 필수)")
+    end_date: date | None = Field(default=None, description="기간 일정(과제 수행 기간 등)의 끝 날짜. 하루 일정이면 비움")
+
+    @model_validator(mode="after")
+    def _order(self):
+        if self.end_date and self.end_date < self.date:
+            raise ValueError("end_date는 date 이후여야 함")
+        if self.start and self.end and not self.end_date and self.end <= self.start:
+            raise ValueError("end는 start 이후여야 함")
+        return self
 
 
 class CalendarWeek(_Strict):

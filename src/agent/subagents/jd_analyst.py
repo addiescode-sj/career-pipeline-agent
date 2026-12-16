@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from .common import READ_ONLY, SONNET, resolve_model, structured
+from .hooks import EvidenceRequired
 from .reports import FitReport
 
 NAME = "jd-analyst"
@@ -36,5 +37,6 @@ def spec() -> dict:
         "tools": [],  # CPA-19에서 list_requirements 추가
         "skills": ["/skills/fit-scoring/"],
         "permissions": READ_ONLY,
+        "middleware": [EvidenceRequired()],
         "response_format": structured(model, FitReport),
     }

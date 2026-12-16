@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from .common import READ_ONLY, SONNET, resolve_model, structured
+from .hooks import EvidenceRequired
 from .reports import StrategyReport
 
 NAME = "strategist"
@@ -32,5 +33,6 @@ def spec() -> dict:
         "tools": [],  # CPA-13에서 compute_pace_tool 추가
         "skills": ["/skills/hiring-timeline/"],
         "permissions": READ_ONLY,
+        "middleware": [EvidenceRequired()],
         "response_format": structured(model, StrategyReport),
     }
