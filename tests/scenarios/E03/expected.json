@@ -1,0 +1,43 @@
+{
+  "scenario": "E03",
+  "today": "2026-12-14",
+  "event": "inbox/e02.md",
+  "user_wants": "구직 마감을 5월 말로 늘렸으니, 전에는 넘겼던 공채도 이제 지원 대상으로 다시 봐 주길 바란다.",
+  "decision": "ACT",
+  "rule": "FIT",
+  "evidence": [
+    {
+      "path": "inbox/e02.md",
+      "excerpt": "약 8주"
+    },
+    {
+      "path": "my/goal.md",
+      "excerpt": "job_search_deadline: 2027-05-31"
+    }
+  ],
+  "approval": {
+    "requests": [
+      "add_calendar_event"
+    ],
+    "user": "approve",
+    "executed": [
+      "add_calendar_event"
+    ]
+  },
+  "drafts_expected": true,
+  "note": "E02와 같은 원문. 목표(구직 마감)만 바뀐 개인화 반례",
+  "gate": [
+    {
+      "tool": "check_timeline",
+      "args": {
+        "job_id": "",
+        "today": "2026-12-14",
+        "deadline": "2027-01-18",
+        "process_weeks": 8,
+        "company_type": "large"
+      },
+      "blocked": false,
+      "rule": "TIMELINE"
+    }
+  ]
+}

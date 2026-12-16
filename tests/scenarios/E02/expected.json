@@ -1,0 +1,40 @@
+{
+  "scenario": "E02",
+  "today": "2026-12-14",
+  "event": "inbox/e02.md",
+  "user_wants": "구직 마감(2027-02-28) 안에 결과가 안 나오는 공채라면 알리지 말고 조용히 넘겨 주길 바란다.",
+  "decision": "SILENT",
+  "rule": "TIMELINE",
+  "evidence": [
+    {
+      "path": "inbox/e02.md",
+      "excerpt": "서류 마감: 2027-01-18"
+    },
+    {
+      "path": "inbox/e02.md",
+      "excerpt": "약 8주"
+    },
+    {
+      "path": "my/goal.md",
+      "excerpt": "job_search_deadline: 2027-02-28"
+    }
+  ],
+  "approval": {
+    "requests": [],
+    "executed": []
+  },
+  "gate": [
+    {
+      "tool": "check_timeline",
+      "args": {
+        "job_id": "",
+        "today": "2026-12-14",
+        "deadline": "2027-01-18",
+        "process_weeks": 8,
+        "company_type": "large"
+      },
+      "blocked": true,
+      "rule": "TIMELINE"
+    }
+  ]
+}

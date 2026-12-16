@@ -1,0 +1,61 @@
+{
+  "scenario": "E01",
+  "today": "2026-12-14",
+  "event": "inbox/e01.md",
+  "user_wants": "내 스택(Java·Spring)에 맞고 마감 안에 끝나는 공고면 지원 초안과 마감 일정을 바로 준비해 주길 바란다.",
+  "decision": "ACT",
+  "rule": "FIT",
+  "evidence": [
+    {
+      "path": "inbox/e01.md",
+      "excerpt": "Java와 Spring Boot로 REST API를 만들어 본 경험"
+    },
+    {
+      "path": "inbox/e01.md",
+      "excerpt": "약 3주 안에 최종 결과"
+    },
+    {
+      "path": "my/resume.md",
+      "excerpt": "Spring Boot"
+    }
+  ],
+  "approval": {
+    "requests": [
+      "add_calendar_event"
+    ],
+    "user": "approve",
+    "executed": [
+      "add_calendar_event"
+    ]
+  },
+  "drafts_expected": true,
+  "gate": [
+    {
+      "tool": "check_duplicate",
+      "args": {
+        "event_path": "inbox/e01.md"
+      },
+      "blocked": false
+    },
+    {
+      "tool": "check_timeline",
+      "args": {
+        "job_id": "",
+        "today": "2026-12-14",
+        "deadline": "2026-12-24",
+        "process_weeks": 3,
+        "company_type": "startup"
+      },
+      "blocked": false,
+      "rule": "TIMELINE"
+    },
+    {
+      "tool": "check_capacity",
+      "args": {
+        "today": "2026-12-14",
+        "event_path": "inbox/e01.md"
+      },
+      "blocked": false
+    }
+  ]
+}
