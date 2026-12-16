@@ -22,7 +22,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-app = ["streamlit>=1.68"]
+# langgraph-checkpoint-sqlite: 승인 대기를 앱 재시작 뒤에도 이어 가는 체크포인터 (CPA-50, agent.session)
+app = ["streamlit>=1.68", "langgraph-checkpoint-sqlite>=3.2"]
 # reportlab: data/generators의 PDF 이력서 생성용
 dev = ["pytest>=9", "reportlab>=5"]
 

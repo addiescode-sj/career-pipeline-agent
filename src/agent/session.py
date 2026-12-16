@@ -1,0 +1,288 @@
+"""이벤트 하나를 '실행 → 승인 대기에서 멈춤 → 결정 받아 재개'로 나눠 돌린다 (CPA-50).
+
+Streamlit 앱(CPA-24·25)과 메일 워커가 이 모듈의 함수를 같은 프로세스에서 바로 부른다. HTTP 서버는 없다(12/16 결정).
+replay.handle_event(CLI, CPA-8)는 한 번에 끝까지 돌지만, 화면은 승인 버튼을 누를 때까지 기다려야 한다.
+그래서 멈춘 지점을 저장하고(logs/pending/<event-id>.json + LangGraph checkpointer), 나중에 같은 thread로 재개한다.
+
+- 에이전트는 agent_factory(workspace, checkpointer)로 받는다. 기본값은 agent.build.build_agent(CPA-6).
+- 승인 형식은 deepagents HITL(batched): 인터럽트 value = {"action_requests": [...]},
+  재개 = Command(resume={"decisions": [{"type": "approve"} | {"type": "edit", "edited_action": {...}} |
+  {"type": "reject", "message": ...}]}).
+- 이 모듈은 판단·검증을 하지 않는다. 침묵 규칙은 gatekeeper(PR #9), 실행 전 검증은 도구·Action Executor 몫이다.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import threading
+import uuid
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any, Callable
+
+import yaml
+
+from wsformat.load import FormatError, read_frontmatter
+from wsformat.schema import InboxEvent
+
+from . import executor, prompts
+
+EVENT_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+AgentFactory = Callable[[Path, Any], Any]
+# 실행·재개는 같은 workspace 파일을 고치므로 한 번에 하나씩 (Streamlit 재실행·워커 스레드 대비)
+_LOCK = threading.Lock()
+
+
+def event_rel(event_id: str) -> str:
+    if not EVENT_ID.match(event_id or ""):
+        raise ValueError("event_id 는 영문·숫자·-·_ 64자 이하")
+    return f"inbox/{event_id}.md"
+
+
+def pending_path(workspace: Path, event_id: str) -> Path:
+    event_rel(event_id)
+    return Path(workspace) / "logs" / "pending" / f"{event_id}.json"
+
+
+# ---------- inbox (메일 워커·화면이 이벤트를 넣는 곳) ----------
+
+def save_event(event_id: str, meta: dict | InboxEvent, body: str, *, workspace: Path) -> str:
+    """inbox/<event-id>.md 로 저장한다 (frontmatter = InboxEvent, 본문 = 원문). 이미 있으면 FileExistsError."""
+    rel = event_rel(event_id)
+    ev = meta if isinstance(meta, InboxEvent) else InboxEvent(**meta)   # 형식이 틀리면 ValidationError
+    if not body.strip():
+        raise ValueError("본문이 비어 있음")
+    p = Path(workspace) / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    text = "---\n" + yaml.safe_dump(ev.model_dump(mode="json"), allow_unicode=True, sort_keys=False) + "---\n" + body
+    with open(p, "x", encoding="utf-8") as f:   # 'x': 같은 id 를 두 번 쓰지 않는다
+        f.write(text)
+    return rel
+
+
+def list_events(workspace: Path) -> list[dict]:
+    """inbox 이벤트 목록. 형식이 틀린 파일은 error 칸으로 보여 준다(건너뛰지 않음)."""
+    out = []
+    for p in sorted((Path(workspace) / "inbox").glob("*.md")):
+        row = {"event_id": p.stem, "path": f"inbox/{p.name}"}
+        try:
+            row.update(InboxEvent(**read_frontmatter(p)[0]).model_dump(mode="json"))
+        except (FormatError, ValueError) as e:
+            row["error"] = str(e).splitlines()[0]
+        out.append(row)
+    return out
+
+
+# ---------- 읽기 (타임라인·침묵 기록·초안 보기) ----------
+
+def read_decisions(workspace: Path, kind: str | None = None, event: str | None = None) -> list[dict]:
+    """logs/decisions.jsonl 을 시간순으로. kind = decision | approval, event = inbox/<id>.md"""
+    p = Path(workspace) / "logs" / "decisions.jsonl"
+    rows = [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()] if p.exists() else []
+    return [r for r in rows if (kind is None or r.get("kind") == kind) and (event is None or r.get("event") == event)]
+
+
+def read_drafts(event_id: str, *, workspace: Path) -> dict[str, str]:
+    """drafts/<event-id>/ 아래 초안 {상대 경로: 본문}. 승인 카드는 이 본문을 읽기 전용으로 보여 준다."""
+    event_rel(event_id)
+    d = Path(workspace) / "drafts" / event_id
+    if not d.is_dir():
+        return {}
+    return {str(f.relative_to(d)): f.read_text(encoding="utf-8") for f in sorted(d.rglob("*")) if f.is_file()}
+
+
+# ---------- 승인 대기 ----------
+
+def list_pending(workspace: Path) -> list[dict]:
+    d = Path(workspace) / "logs" / "pending"
+    return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(d.glob("*.json"))] if d.is_dir() else []
+
+
+_CHECKPOINTERS: dict[Path, Any] = {}
+
+
+def sqlite_checkpointer(workspace: Path):
+    """승인 대기를 앱 재시작 뒤에도 이어 가기 위한 영속 checkpointer (logs/checkpoints.sqlite). workspace 마다 하나."""
+    key = Path(workspace).resolve()
+    if key not in _CHECKPOINTERS:
+        _CHECKPOINTERS[key] = _new_sqlite_checkpointer(key)
+    return _CHECKPOINTERS[key]
+
+
+def _new_sqlite_checkpointer(workspace: Path):
+    import sqlite3
+
+    from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+    from langgraph.checkpoint.sqlite import SqliteSaver
+
+    p = Path(workspace) / "logs" / "checkpoints.sqlite"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    # 구조화 출력(Decision)이 체크포인트에 저장되므로 복원을 명시적으로 허용한다 (langgraph 경고·향후 차단 대비)
+    serde = JsonPlusSerializer(allowed_msgpack_modules=[("rules.schemas", "Decision"), ("rules.schemas", "Evidence")])
+    return SqliteSaver(sqlite3.connect(p, check_same_thread=False), serde=serde)
+
+
+def default_agent_factory(workspace: Path, checkpointer: Any):
+    from rules.schemas import Decision
+
+    from .build import build_agent
+
+    return build_agent(workspace=workspace, checkpointer=checkpointer, response_format=Decision)
+
+
+def _approvals(interrupts) -> list[dict]:
+    """인터럽트 → 승인 카드 목록. index 는 decisions 순서와 같다."""
+    out: list[dict] = []
+    for it in interrupts or []:
+        value = getattr(it, "value", it)
+        reqs = value.get("action_requests", []) if isinstance(value, dict) else []
+        for r in reqs:
+            out.append({"index": len(out), "name": r.get("name"), "args": r.get("args", {}), "description": r.get("description", "")})
+    return out
+
+
+def _decision(state: dict) -> dict | None:
+    d = (state or {}).get("structured_response")
+    if d is None:
+        return None
+    return d.model_dump() if hasattr(d, "model_dump") else dict(d)
+
+
+def _result(status: str, pend: dict, state: dict | None, approvals: list[dict]) -> dict:
+    return {"status": status, "event": pend["event"], "event_id": pend["event_id"], "thread_id": pend["thread_id"],
+            "approvals": approvals, "decision": _decision(state) if status == "done" else None, "history": pend["history"]}
+
+
+def _tracing_on() -> bool:
+    return any(os.environ.get(k, "").lower() in ("1", "true") for k in ("LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2"))
+
+
+def _log(workspace: Path, row: dict) -> None:
+    """logs/decisions.jsonl 한 줄 (CPA-4, docs/decision-format.md: kind=decision|approval)."""
+    p = Path(workspace) / "logs" / "decisions.jsonl"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with p.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
+
+
+def _head(pend: dict, kind: str) -> dict:
+    return {"kind": kind, "ts": datetime.now().isoformat(timespec="seconds"), "event": pend["event"],
+            "thread_id": pend["thread_id"], "trace_id": pend.get("trace_id")}
+
+
+def _log_decision(workspace: Path, pend: dict, decision: dict | None) -> None:
+    keys = ("decision", "rule", "reason", "summary", "evidence", "draft_paths", "revisit_at")
+    body = {k: (decision or {}).get(k) for k in keys}
+    body["evidence"] = body["evidence"] or []
+    body["draft_paths"] = body["draft_paths"] or []
+    body["reason"] = body["reason"] or ""
+    _log(workspace, {**_head(pend, "decision"), **body, "by": "agent"})
+
+
+def _log_approvals(workspace: Path, pend: dict, reqs: list[dict], human: list[dict], results: list[dict]) -> None:
+    for r, h, res in zip(reqs, human, results):
+        args = (h.get("edited_action") or {}).get("args") if h["type"] == "edit" else r.get("args")
+        msg = h.get("message", "") if res["status"] == "rejected" else (res.get("detail", "") if res["status"] == "refused" else "")
+        _log(workspace, {**_head(pend, "approval"), "action": r["name"], "args": args or {}, "choice": h["type"],
+                         "result": res["status"], "message": msg})
+
+
+def _step(workspace: Path, agent, cfg: dict, pend: dict, state: dict) -> dict:
+    snap = agent.get_state(cfg)
+    approvals = _approvals(getattr(snap, "interrupts", ()) or state.get("__interrupt__"))
+    pp = pending_path(workspace, pend["event_id"])
+    if approvals:
+        pend["approvals"] = approvals
+        # 승인 카드를 띄우는 시점의 초안 해시. 승인 뒤 초안이 바뀌면 실행을 거부한다 (CPA-30 executor)
+        pend["snapshots"] = executor.snapshot(pend["event_id"], approvals, workspace)
+        pp.parent.mkdir(parents=True, exist_ok=True)
+        pp.write_text(json.dumps(pend, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+        return _result("waiting_approval", pend, state, approvals)
+    pp.unlink(missing_ok=True)
+    _log_decision(workspace, pend, _decision(state))
+    return _result("done", pend, state, [])
+
+
+def start_event(event_id: str, *, workspace: Path, agent_factory: AgentFactory = default_agent_factory,
+                checkpointer: Any = None, today: date | str | None = None) -> dict:
+    """inbox/<event-id>.md 를 에이전트에 넣는다. 승인할 행동이 나오면 멈추고 status=waiting_approval.
+
+    today: 판단 기준일(시나리오 재생용). 생략하면 오늘. 프롬프트에 오늘 날짜 칸이 있으면(prompts.EVENT_MESSAGE_TODAY) 함께 넘긴다.
+    """
+    with _LOCK:
+        return _start(event_id, Path(workspace), agent_factory, checkpointer, _today(today))
+
+
+def _today(today: date | str | None) -> date:
+    return date.fromisoformat(today) if isinstance(today, str) else (today or date.today())
+
+
+def _start(event_id: str, workspace: Path, agent_factory: AgentFactory, checkpointer: Any, today: date) -> dict:
+    rel = event_rel(event_id)
+    path = Path(workspace) / rel
+    if not path.is_file():
+        raise FileNotFoundError(f"이벤트 없음: {rel}")
+    InboxEvent(**read_frontmatter(path)[0])  # 형식이 틀리면 ValueError
+    if pending_path(workspace, event_id).exists():
+        raise RuntimeError(f"이미 승인 대기 중: {event_id}")
+    run_id = uuid.uuid4()   # 첫 invoke의 루트 run id = LangSmith trace id (CPA-4 trace_id)
+    pend = {"event": rel, "event_id": event_id, "thread_id": f"{event_id}-{uuid.uuid4().hex[:8]}", "history": [],
+            "trace_id": str(run_id) if _tracing_on() else None, "today": today.isoformat()}
+    agent = agent_factory(Path(workspace), checkpointer if checkpointer is not None else sqlite_checkpointer(workspace))
+    cfg = {"configurable": {"thread_id": pend["thread_id"]}}
+    template = getattr(prompts, "EVENT_MESSAGE_TODAY", prompts.EVENT_MESSAGE)   # 오늘 날짜 칸이 생기면 자동으로 사용
+    msg = template.format(path=f"/{rel}", today=today.isoformat())
+    state = agent.invoke({"messages": [{"role": "user", "content": msg}]}, {**cfg, "run_id": run_id})
+    return _step(Path(workspace), agent, cfg, pend, state)
+
+
+def _to_hitl(d: dict, req: dict) -> dict:
+    t = d.get("type")
+    if t == "approve":
+        return {"type": "approve"}
+    if t == "edit":
+        args = d.get("args")
+        if not isinstance(args, dict):
+            raise ValueError("edit 에는 args(고친 인자 전체)가 필요")
+        return {"type": "edit", "edited_action": {"name": req["name"], "args": args}}
+    if t == "reject":
+        return {"type": "reject", "message": d.get("message") or "사용자 거절"}
+    raise ValueError(f"알 수 없는 결정: {t!r}")
+
+
+def resume_event(event_id: str, decisions: dict[int, dict], *, workspace: Path,
+                 agent_factory: AgentFactory = default_agent_factory, checkpointer: Any = None) -> dict:
+    """승인 대기 중인 요청 전부에 대한 결정을 받아 재개한다. 결정이 빠지면 ValueError(아무것도 실행하지 않음).
+
+    decisions = {승인 카드 index: {"type": "approve"} | {"type": "edit", "args": {...고친 인자 전체}} |
+                 {"type": "reject", "message": "이유"}}
+    """
+    with _LOCK:
+        return _resume(event_id, decisions, Path(workspace), agent_factory, checkpointer)
+
+
+def _resume(event_id: str, decisions: dict[int, dict], workspace: Path, agent_factory: AgentFactory,
+            checkpointer: Any) -> dict:
+    pp = pending_path(workspace, event_id)
+    if not pp.exists():
+        raise FileNotFoundError(f"승인 대기 없음: {event_id}")
+    pend = json.loads(pp.read_text(encoding="utf-8"))
+    reqs = pend["approvals"]
+    missing = [r["index"] for r in reqs if r["index"] not in decisions]
+    extra = [i for i in decisions if i not in {r["index"] for r in reqs}]
+    if missing or extra:
+        raise ValueError(f"결정 누락 {missing}, 없는 index {extra}")
+    hitl = [_to_hitl(decisions[r["index"]], r) for r in reqs]
+    from langgraph.types import Command
+
+    agent = agent_factory(workspace, checkpointer if checkpointer is not None else sqlite_checkpointer(workspace))
+    cfg = {"configurable": {"thread_id": pend["thread_id"]}}
+    # 재개 직전 재검증 + 모의 실행 (CPA-30). 재검증 실패는 reject로 바뀌어 돌아오고, 사람 거절은 my/rejections.md에 기록된다
+    human = hitl
+    hitl, results = executor.apply(event_id, reqs, hitl, workspace=Path(workspace), snapshots=pend.get("snapshots"),
+                                    today=date.fromisoformat(pend["today"]) if pend.get("today") else None)
+    pend["history"].append([{"name": r["name"], **h, "result": res["status"]} for r, h, res in zip(reqs, hitl, results)])
+    _log_approvals(Path(workspace), pend, reqs, human, results)
+    state = agent.invoke(Command(resume={"decisions": hitl}), cfg)
+    return _step(Path(workspace), agent, cfg, pend, state)
