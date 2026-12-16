@@ -18,7 +18,7 @@ uvicorn api.app:app --app-dir src --reload
 
 전제: 한 사람이 자기 PC에서 쓰는 로컬 앱이라 인증이 없습니다. 외부에 띄우려면 인증을 따로 붙여야 합니다.
 
-에이전트는 `agent.build.build_agent(workspace=, checkpointer=, response_format=Decision)`로 만듭니다(CPA-6, PR #3). main의 `build_agent`가 아직 스텁이면 실행 API는 503을 돌려줍니다. 읽기 API는 그대로 동작합니다.
+에이전트는 `agent.build.build_agent(workspace=, checkpointer=, response_format=Decision)`로 만듭니다(CPA-6, PR #3). 모델 설정은 `.env`의 `AGENT_MODEL`·API 키를 따릅니다.
 
 ## 2. 핵심 흐름: 실행 → 승인 대기 → 결정 → 재개
 

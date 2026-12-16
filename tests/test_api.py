@@ -185,9 +185,18 @@ def test_cors(client):
     assert "access-control-allow-origin" not in r.headers
 
 
-def test_default_factory_reports_unimplemented_agent(ws):
-    c = TestClient(create_app(ws))   # main 의 build_agent 는 아직 스텁
+def test_default_factory_uses_build_agent(ws, monkeypatch):
+    """기본 팩토리는 CPA-6 build_agent에 workspace·checkpointer·Decision을 넘긴다 (모델 호출 없이 확인)."""
+    import agent.build as build
+    seen = {}
+
+    def spy(**kw):
+        seen.update(kw)
+        return fake_factory(kw["workspace"], kw["checkpointer"])
+
+    monkeypatch.setattr(build, "build_agent", spy)
+    c = TestClient(create_app(ws))
     c.post("/api/events", json=mail("e07"))
     r = c.post("/api/events/e07/run")
-    assert r.status_code == 503 and "CPA-6" in r.json()["detail"]
-    assert c.get("/api/approvals").json() == []
+    assert r.status_code == 200, r.text
+    assert Path(seen["workspace"]) == ws and seen["response_format"] is Decision and seen["checkpointer"] is not None

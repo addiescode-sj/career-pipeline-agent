@@ -57,14 +57,8 @@ def sqlite_checkpointer(workspace: Path):
 def default_agent_factory(workspace: Path, checkpointer: Any):
     from rules.schemas import Decision
 
-    import inspect
-
     from .build import build_agent
 
-    params = inspect.signature(build_agent).parameters
-    if not {"workspace", "checkpointer", "response_format"} <= set(params):
-        # main 의 스텁 build_agent() 는 인자가 없다. PR #3(CPA-6) 시그니처가 들어오면 그대로 쓴다.
-        raise NotImplementedError("build_agent(workspace=, checkpointer=, response_format=) 가 아직 없음 (CPA-6)")
     return build_agent(workspace=workspace, checkpointer=checkpointer, response_format=Decision)
 
 
