@@ -41,7 +41,7 @@ def build_agent(
     """에이전트를 만들어 돌려준다.
 
     - model: 생략하면 환경 변수 AGENT_MODEL("provider:model"), 없으면 DEFAULT_MODEL
-    - tools / subagents: 생략하면 agent.tools.TOOLS, agent.subagents.SUBAGENTS
+    - tools / subagents: 생략하면 agent.tools.TOOLS, agent.subagents.SUBAGENTS (CPA-47의 서브에이전트 5개)
     - workspace: 에이전트가 읽고 쓰는 폴더. 경로는 이 폴더 기준 "/companies/<slug>/jobs/..." 형태로 보인다 (workspace/README.md)
     - checkpointer: 승인 재개에 필요. 생략하면 메모리 체크포인터
     - response_format: 판단 결과 형식(CPA-1)이 확정되면 rules.schemas.Decision을 넘긴다

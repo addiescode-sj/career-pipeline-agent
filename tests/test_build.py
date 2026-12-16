@@ -91,3 +91,12 @@ def test_approve_sends(tmp_path):
     agent.invoke({"messages": [{"role": "user", "content": "회신해 줘"}]}, config)
     agent.invoke(Command(resume={"decisions": [{"type": "approve"}]}), config)
     assert SENT == [("hr@example.com", "참석하겠습니다")]
+
+
+def test_default_subagents_come_from_cpa47(tmp_path):
+    from agent.subagents import SUBAGENTS
+
+    agent = build_agent(model=ScriptedModel(messages=iter([])), tools=[], workspace=_workspace(tmp_path))
+
+    assert agent is not None
+    assert [s["name"] for s in SUBAGENTS] == ["intake", "gatekeeper", "jd-analyst", "strategist", "writer"]
