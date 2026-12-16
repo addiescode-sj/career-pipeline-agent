@@ -46,6 +46,9 @@ CompanyType = Literal["startup", "mid", "large", "public", "unknown"]
 
 class MentionedDate(_Strict):
     date: str = Field(description="YYYY-MM-DD. 날짜가 특정되지 않으면 빈 문자열")
+    time: str = Field(default="", description="시작 시각 HH:MM(24시간). 원문에 없으면 빈 문자열")
+    end_date: str = Field(default="", description="기간 일정(예: 과제 12/15~12/19)의 끝 날짜 YYYY-MM-DD. 하루 일정이면 빈 문자열")
+    end_time: str = Field(default="", description="끝 시각 HH:MM. 원문에 없으면 빈 문자열")
     meaning: str = Field(description="무슨 날짜인지 (예: 1차 면접, 서류 마감)")
     excerpt: str = Field(description="원문에서 그 날짜가 나온 문장 그대로")
 
@@ -91,9 +94,9 @@ class RequirementMatch(_Strict):
 class FitReport(_Report):
     job_path: str = Field(description="채점한 공고 파일 경로")
     # 범위(0~100)는 코드가 계산해 지킨다. 구조화 출력은 minimum·maximum 제약을 지원하지 않을 수 있어 스키마에 넣지 않는다
-    score: int = Field(default=0, description="0~100 핏 점수")
+    score: int = Field(default=0, description="0~100 핏 점수. 코드가 items로 계산해 덮어쓴다. 0을 넣는다")
     items: list[RequirementMatch] = Field(default_factory=list)
-    missing: list[str] = Field(default_factory=list, description="부족 역량 (full이 아닌 요건)")
+    missing: list[str] = Field(default_factory=list, description="부족 역량. 코드가 items로 채운다. 빈 목록을 넣는다")
 
 
 # ---- strategist (내용은 CPA-13에서 채움) ----
@@ -101,11 +104,12 @@ class FitReport(_Report):
 class StrategyReport(_Report):
     role_relation: Literal["target", "other"] = Field(description="공고 직무가 목표·유사 직무면 target")
     verdict: Literal["ok", "ROLE_MISMATCH", "STRATEGY_SHIFT"]
+    # 아래 숫자는 계산 도구 결과를 코드가 덮어쓴다(CPA-13). 합격 확률은 사용자 문장에 쓰지 않는다(CPA-39 비목표)
     pace_verdict: Literal["relaxed", "tight", "unrealistic", "too_late", "unknown"] = "unknown"
-    weekly_needed: float | None = Field(default=None, description="주간 필요 지원 수")
-    in_progress: int = Field(default=0, description="진행 중 지원 수")
-    elapsed_ratio: float | None = Field(default=None, description="구직 기간 경과율 0~1")
-    advice: str = Field(default="", description="사용자에게 보여 줄 한두 문장")
+    weekly_needed: float | None = Field(default=None, description="주간 필요 지원 수. 코드가 채운다. 계산할 수 없으면 null")
+    in_progress: int = Field(default=0, description="진행 중 지원 수. 코드가 채운다")
+    elapsed_ratio: float | None = Field(default=None, description="구직 기간 경과율 0~1. 코드가 채운다")
+    advice: str = Field(default="", description="사용자에게 보여 줄 한두 문장. 합격 확률 숫자는 쓰지 않는다")
 
 
 # ---- writer (내용은 CPA-19에서 채움) ----
@@ -116,9 +120,28 @@ class MappingRow(_Strict):
     resume_line: str = Field(description="근거가 된 이력서·자기소개서 줄")
 
 
+class TimeSlot(_Strict):
+    """일정 조율 초안에 넣는 대체 일시 후보 (CPA-39 핵심 데모). 충돌 여부는 일정 도구(코드)가 검증한다."""
+
+    date: str = Field(description="YYYY-MM-DD")
+    start: str = Field(description="시작 HH:MM(24시간)")
+    end: str = Field(description="끝 HH:MM(24시간)")
+    why: str = Field(description="이 시간이 가능한 이유 한 줄 (다른 회사 이름·전형은 쓰지 않는다)")
+
+
 class DraftReport(_Report):
     draft_paths: list[str] = Field(default_factory=list, description="/drafts/<event-id>/ 아래 만든 파일")
     mapping: list[MappingRow] = Field(default_factory=list, description="승인 카드에 보여 줄 요건 반영 표")
+    recipient: str = Field(default="", description="회신 받는 사람 주소. 원문 메일의 보낸 사람 그대로. 회신이 아니면 빈 문자열. 코드가 원문과 대조한다")
+    slots: list[TimeSlot] = Field(default_factory=list, description="일정 조율 초안일 때 대체 일시 후보 2~3개. 아니면 빈 목록")
+    notify_only: bool = Field(default=False, description="초안 없이 알림만 필요한 경우(예: 서류 불합격) true")
 
 
 REPORTS = [EventFacts, GateReport, FitReport, StrategyReport, DraftReport]
+
+
+def require_evidence(report: _Report) -> _Report:
+    """근거 없는 OK는 받지 않는다(CPA-40: 근거가 비면 차단). NEED_INFO로 바꿔 메인이 DEFER하게 한다."""
+    if report.status == "OK" and not report.evidence:
+        return report.model_copy(update={"status": "NEED_INFO", "reason": "근거(evidence)가 비어 있음"})
+    return report
