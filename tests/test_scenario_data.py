@@ -93,3 +93,13 @@ def test_e13_draft_checks_consistent(tmp_path):
     ws = build("E13", tmp_path)
     cal = (ws / "calendar/2026-W51.md").read_text(encoding="utf-8")
     assert all(d in cal for d in exp["draft_checks"]["alternatives_avoid"][0:1] + ["2026-12-19"])
+
+
+def test_e13_interview_conflicts_with_assignment_period(tmp_path):
+    """E13 과제는 기간 일정 한 항목(test, 12/15~12/19)이라 12/18 14:00 면접 제안이 충돌로 잡힌다(규칙 수정과 무관하게)."""
+    from datetime import date
+
+    from rules.schedule import check as check_schedule
+    ws = build("E13", tmp_path)
+    r = check_schedule(date(2026, 12, 18), "14:00", "15:00", date(2026, 12, 14), exclude_company="core-works", workspace=ws)
+    assert r.conflicts and any(c.company == "nova-data" for c in r.conflicts)
