@@ -57,4 +57,6 @@
 {"kind": "approval", "ts": "2026-12-16T19:05:00", "event": "inbox/e07.md", "thread_id": "e07-9f8e7d6c", "trace_id": "6f1c…", "action": "send_reply", "args": {"to": "recruit@core-works.example", "draft_path": "/drafts/e07/reply.md"}, "choice": "reject", "result": "rejected", "message": "회신은 직접 쓸게요"}
 ```
 
+`DecisionLog`·`ApprovalLog`는 형식 문서 역할의 예약 모델입니다. 지금은 기록할 때 이 모델로 검증하지 않습니다(검증 실패로 흐름이 멈추지 않게, 마감 전 유지).
+
 쓰는 곳: 백엔드 `src/agent/session.py`(CPA-50)와 이벤트 재생(CPA-8). 읽는 곳: 화면 타임라인·침묵 기록(CPA-24), 실행 기록 정리(CPA-26), 평가(CPA-42·53).

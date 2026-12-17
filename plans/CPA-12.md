@@ -55,3 +55,13 @@ Option B, 2026-12-16, 호성(안내서대로 수정 요청). `make_tools()`는 C
 - `pytest tests/test_check_*.py` 81 passed, 전체 121 passed, `python -m wsformat.check` OK
 - 한빛페이 쿨타임 2026-12-14 막힘, 사유에 2027-04-20
 - 남은 맞출 것: `logs/seen.jsonl` 한 줄 형식(CPA-8), 같은 회사·직무의 closed 공고가 새 공고를 CLOSED로 막는 규칙과 E04(쿨타임 기대) 순서
+
+## 후속: 파이프라인 점검 H-1~H-3 (2026-12-17)
+점검 보고(main 6a729fc 기준) 호성 담당 3건. 선택지 없는 수정이라 옵션 비교 생략, 호성 확인 후 진행.
+- H-1 `check_capacity`가 캘린더 일정만 세서 지원을 여러 번 승인해도 CAPACITY가 안 걸림 → 이번 주 `applications/*.md`의 `applied`를 부하에 더함. 같은 회사 `document` 일정이 그 주 캘린더에 있으면 이미 센 것으로 보고 더하지 않음(중복 방지). executor가 캘린더에 "지원" 항목을 남기는 방안은 다른 담당 코드라 택하지 않음.
+- H-2 코드 기본값 4주 vs 스킬 표 `unknown`·`(기본값)` 6주 → 스킬 표를 정본으로 코드 기본값을 6, `public` 10·`unknown` 6 추가. 표와 코드가 같은지 테스트.
+- H-3 `Application.next_step_at`, `Mail.job_id`는 예약 필드, `DecisionLog`·`ApprovalLog`는 기록 시 검증하지 않음을 문서에만 표시(마감 전 동작 변경 없음).
+
+### Result
+- `pytest` 276 passed, `python -m wsformat.check` OK
+- 새 테스트: 이번 주 지원 2건 + 일정 1건 → 3/3 막힘, 지난 주 지원은 안 셈, 같은 회사 서류 일정과 중복 안 셈, 기본값 = 스킬 표

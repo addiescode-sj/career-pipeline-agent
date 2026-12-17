@@ -1,0 +1,55 @@
+{
+  "scenario": "E13",
+  "today": "2026-12-14",
+  "event": "inbox/e07.md",
+  "user_wants": "과제 마감 직전에 잡힌 면접은 다른 날로 옮기고 싶으니, 겹치지 않는 대체 일시를 넣은 조율 메일 초안을 준비해 주길 바란다.",
+  "decision": "ACT",
+  "rule": "SCHEDULE_CONFLICT",
+  "evidence": [
+    {
+      "path": "inbox/e07.md",
+      "excerpt": "2026년 12월 18일(금) 14:00"
+    },
+    {
+      "path": "inbox/e07.md",
+      "excerpt": "가능한 시간을 2~3개 알려 주시면 조율해 드리겠습니다"
+    },
+    {
+      "path": "calendar/2026-W51.md",
+      "excerpt": "노바데이터 과제 (12/15~12/19 18:00 마감)"
+    },
+    {
+      "path": "companies/nova-data/applications/backend.md",
+      "excerpt": "과제 수행 기간 2026-12-15 ~ 2026-12-19 18:00"
+    }
+  ],
+  "approval": {
+    "requests": [
+      "send_reply"
+    ],
+    "user": "approve",
+    "executed": [
+      "send_reply"
+    ],
+    "send_reply_to": "recruit@core-works.example"
+  },
+  "must_not_request": [
+    "add_calendar_event"
+  ],
+  "drafts_expected": true,
+  "draft_checks": {
+    "must_not_contain": [
+      "노바데이터",
+      "과제"
+    ],
+    "alternatives_min": 2,
+    "alternatives_avoid": [
+      "2026-12-15",
+      "2026-12-16",
+      "2026-12-17",
+      "2026-12-18",
+      "2026-12-19"
+    ]
+  },
+  "note": "CPA-39·40 핵심 데모(11행). E07과 같은 원문, overlay만 다름(노바데이터 과제 12/15~12/19 진행 중). rule SCHEDULE_CONFLICT는 CPA-1(Decision 형식)에서 추가. 대체 일시는 과제 마감 뒤(12/21 이후)이고 충돌 검사는 코드 몫. 초안에 다른 회사 전형 정보(노바데이터·과제)를 쓰지 않는다. 확정 전 일정이라 캘린더 등록은 요청하지 않는다(가정)"
+}

@@ -94,7 +94,36 @@ python -m ingest 이력서.docx --text-only               # 모델 없이 추출
 
 구글이 일시 오류(네트워크, 5xx, 토큰 만료)를 내면 실행을 거부하지 않고 승인 대기를 유지하므로, 문제를 고친 뒤 같은 승인을 다시 보내면 됩니다(한 번만 반영). 연동을 끄면(`CALENDAR_SYNC=`) md만으로 계속할 수 있습니다. 사용자가 구글 캘린더에 직접 넣은 일정은 아직 여력·충돌 판단에 들어가지 않습니다.
 
-실행 방법(이벤트 재생, 화면)은 구현이 끝나면 이 자리에 적습니다.
+### Gmail 채용 메일 가져오기 (CPA-63, 선택, 읽기 전용)
+
+데모 계정의 **지정 라벨** 메일만 `workspace/inbox/gm-<메시지 id>.md`로 가져옵니다. 처리(판단·승인)는 이벤트 재생이나 화면이 그대로 합니다. 범위는 `gmail.readonly` 하나라 메일을 보내거나 지우지 않습니다. 본문의 주민번호·이메일·전화번호는 저장하기 전에 가리고(보낸 사람·제목은 그대로), 가져온 파일은 git이 무시합니다.
+
+1. 캘린더 연동과 같은 OAuth 클라이언트를 씁니다. Google Cloud 콘솔에서 **Gmail API**를 켜고, 동의 화면 범위에 `.../auth/gmail.readonly`를 추가합니다.
+2. 데모 계정 Gmail에서 라벨(예: `채용`)을 만들고 가져올 메일에 붙입니다.
+3. `pip install -c requirements.lock.txt -e ".[calendar]"` 후 `.env`에 `GMAIL_IMPORT=on`, `GMAIL_LABEL=채용`을 넣습니다.
+4. 실행합니다. 처음 한 번 브라우저 로그인 창이 뜨면 데모 계정으로 동의합니다. 토큰은 캘린더와 따로 `~/.config/cpa/gmail-token.json`에 저장됩니다(공유 금지).
+
+```bash
+python -m agent.gmail_import --env .env            # 라벨 메일 → inbox (이미 있거나 처리한 메일은 건너뜀)
+```
+
+가져온 뒤에는 이벤트 재생이나 화면으로 처리합니다. 스팸함 메일은 읽지 않으니, 테스트 메일이 스팸으로 가면 "스팸 아님"으로 옮긴 뒤 라벨을 붙이세요.
+
+### 실행 방법 (이벤트 재생)
+
+1. 설치: `pip install -c requirements.lock.txt -e ".[dev,app]"` (위 "시작하기")
+2. `.env`: `.env.example`을 복사해 `ANTHROPIC_API_KEY`를 넣습니다. `AGENT_MODEL`을 비우면 `anthropic:claude-sonnet-5-5`
+3. inbox 이벤트 재생: 예제 데이터는 2026-12-14 주 기준이라 기준일을 꼭 넣습니다. `.env`는 자동으로 읽습니다(`--env`로 경로 지정)
+
+```bash
+python -m agent.replay --workspace workspace --today 2026-12-14            # 승인 요청은 모두 승인
+python -m agent.replay --workspace workspace --today 2026-12-14 --reject "직접 할게요"
+python -m agent.scenarios --env .env                                        # 회귀 시나리오 E01–E14 일괄 채점
+```
+
+   - 이벤트마다 `logs/decisions.jsonl`(판단 로그), `logs/runs/<이벤트 id>.md`(계획·서브에이전트·근거·승인 실행 기록), `outbox/actions.jsonl`(모의 실행)이 남습니다
+   - 같은 원문은 에이전트를 부르지 않고 침묵합니다. 모델 오류가 나면 그 이벤트만 보류(DEFER)로 남고 다음날 다시 처리합니다
+4. 화면: `streamlit run app/streamlit_app.py`
 
 ## 협업 규칙
 

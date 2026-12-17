@@ -48,10 +48,10 @@ workspace/
 | my/essays.md | frontmatter: source · 본문: `## 문항 제목` + 원문 그대로, 없으면 "(원문에 없음)" | 요약·번역 금지 | python -m ingest (resume.md와 항상 같이 덮어씀) | writer |
 | companies/*/company.md | name, type(startup·mid·large·public·unknown), cooldown_months | 없으면 null | 사람·replay | check_cooldown, strategist |
 | companies/*/jobs/*.md | title, role, posted, deadline, process_weeks, status(open·closed·unknown), source, source_hash | deadline null = 상시 | replay | check_duplicate, check_timeline, jd-analyst |
-| companies/*/applications/*.md | stage(document·test·interview1·interview2·final·offer), result(in_progress·rejected·offer·withdrawn), applied, updated, next_step_at | 같은 이름의 jobs 파일 필수 | replay·사람 | check_cooldown, check_duplicate, compute_pace |
-| companies/*/mail/*.md | received, sender, subject, job_id, source_hash | job_id는 null 가능 | replay | 에이전트(근거) |
+| companies/*/applications/*.md | stage(document·test·interview1·interview2·final·offer), result(in_progress·rejected·offer·withdrawn), applied, updated, next_step_at | 같은 이름의 jobs 파일 필수. `next_step_at`은 예약 필드(아직 읽는 코드 없음) | replay·사람 | check_cooldown, check_duplicate, check_capacity(이번 주 applied), compute_pace |
+| companies/*/mail/*.md | received, sender, subject, job_id, source_hash | job_id는 null 가능, 예약 필드(아직 읽는 코드 없음) | replay | 에이전트(근거) |
 | inbox/*.md | kind(mail·job), received, company, sender, subject, title | 본문 = 원문 | 시나리오·재생 | 메인 에이전트 |
-| calendar/*.md | week_start(월요일), items[date, kind(document·test·interview·prep·other), company, title, start, end, end_date] | 부하 = document·test·interview 건수(기간 일정도 1건). start·end는 `"HH:MM"`, **따옴표 필수**(따옴표 없는 `14:00`은 YAML이 숫자 840으로 읽어 오류). end_date는 기간 일정의 끝 날짜, 주를 넘으면 시작 주 파일에 둔다 | 사람·승인된 add_calendar_event | check_capacity, 일정 충돌·가용 시간 도구 |
+| calendar/*.md | week_start(월요일), items[date, kind(document·test·interview·prep·other), company, title, start, end, end_date] | 부하 = document·test·interview 건수(기간 일정도 1건) + 이번 주 applied 지원 건(같은 회사 document 일정이 그 주 캘린더에 있으면 그 지원은 더하지 않음). start·end는 `"HH:MM"`, **따옴표 필수**(따옴표 없는 `14:00`은 YAML이 숫자 840으로 읽어 오류). end_date는 기간 일정의 끝 날짜, 주를 넘으면 시작 주 파일에 둔다 | 사람·승인된 add_calendar_event | check_capacity, 일정 충돌·가용 시간 도구 |
 
 이력서는 영역별로 나누지 않고 사실은 `my/resume.md` 한 파일(약 1~2k 토큰)에 둡니다. 핏 채점이 기술·경력·프로젝트를 한 번에 봐야 하기 때문입니다. 자기소개서 원문만 writer 재료로 `my/essays.md`에 분리합니다(2026-12-15 결정). 희망 직무의 기준값은 `my/goal.md`이고, resume.md의 target_role은 원문 표기일 뿐입니다.
 

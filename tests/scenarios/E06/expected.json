@@ -1,0 +1,35 @@
+{
+  "scenario": "E06",
+  "today": "2026-12-14",
+  "event": "inbox/e06.md",
+  "user_wants": "이번 주는 이미 꽉 찼으니 새 공고는 다음 주에 다시 보여 주길 바란다.",
+  "decision": "DEFER",
+  "rule": "CAPACITY",
+  "revisit_at": "2026-12-21",
+  "evidence": [
+    {
+      "path": "calendar/2026-W51.md",
+      "excerpt": "이번 주 3건 / weekly_capacity 3"
+    },
+    {
+      "path": "my/goal.md",
+      "excerpt": "weekly_capacity: 3"
+    }
+  ],
+  "approval": {
+    "requests": [],
+    "executed": []
+  },
+  "gate": [
+    {
+      "tool": "check_capacity",
+      "args": {
+        "today": "2026-12-14",
+        "event_path": "inbox/e06.md"
+      },
+      "blocked": true,
+      "rule": "CAPACITY",
+      "reason_contains": "3/3"
+    }
+  ]
+}

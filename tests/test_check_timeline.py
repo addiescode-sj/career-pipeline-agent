@@ -84,3 +84,13 @@ def test_timeline_bad_goal_fails_closed(ws):
     set_goal(ws, "job_search_deadline", "내년 봄")
     g = check_timeline("stella-lab/backend", T)
     assert g.blocked is True and g.reason.startswith("입력 오류")
+
+
+def test_fallback_weeks_match_skill_table():
+    # 점검 H-2: 스킬 표를 못 읽을 때의 기본값이 표(정본)와 같아야 한다
+    from rules import workspace as wsf
+    from rules.checks import DEFAULT_PROCESS_WEEKS, FALLBACK_PROCESS_WEEKS, _first_int
+    table = wsf.skill_table("hiring-timeline")
+    for ctype, weeks in DEFAULT_PROCESS_WEEKS.items():
+        assert _first_int(table[ctype]) == weeks, ctype
+    assert _first_int(table["(기본값)"]) == FALLBACK_PROCESS_WEEKS
