@@ -11,6 +11,11 @@
   그래서 에이전트의 최종 Decision이 실제 결과와 어긋나지 않는다.
 - reject(사람): 실행하지 않고 my/rejections.md에 한 줄 남긴다. 재검증 실패는 거절 기록에 넣지 않는다.
 - 모의 실행: 메일·지원은 outbox/actions.jsonl, 캘린더는 calendar/<YYYY>-W<ww>.md, 지원은 applications/<job-id>.md도 만든다.
+  목표 변경(propose_goal_change)은 my/goal.md의 adjacent_roles에 추가한다(기존 값은 유지).
+- 구글 캘린더(CPA-56): CALENDAR_SYNC=google이면 add_calendar_event를 구글 캘린더에도 만든다(agent.calendar_sync).
+  검증·중복 검사 → 구글 생성 → md 기록 순서. md 기록이 실패하면 구글 일정을 지운다.
+  구글 일시 오류(CalendarUnavailable)는 reject로 바꾸지 않고 그대로 올린다 → 재개가 멈추고 승인 대기가 남는다.
+- 같은 승인을 다시 실행해도 한 번만 실행된다(outbox의 key로 확인). 일시 오류 뒤 재시도가 안전하다.
 
 규칙 판단(LLM 없음)과 파일 쓰기만 한다. 에이전트는 이 모듈을 부르지 않는다.
 """
@@ -23,12 +28,17 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from common.frontmatter import dump_frontmatter
-from wsformat.load import FormatError, read_frontmatter
-from wsformat.schema import Application, CalendarItem, CalendarWeek, InboxEvent
 
-ACTIONS = ("send_reply", "add_calendar_event", "submit_application")
+from . import calendar_sync
+from wsformat.load import FormatError, read_frontmatter
+from wsformat.schema import Application, CalendarItem, CalendarWeek, Goal, InboxEvent
+
+ACTIONS = ("send_reply", "add_calendar_event", "submit_application", "propose_goal_change")
 REJECTIONS = "my/rejections.md"
 OUTBOX = "outbox/actions.jsonl"
+
+
+FROM_ENV = object()  # apply(calendar=...) 기본값: 환경 변수(CALENDAR_SYNC)로 정함
 
 
 class Refused(ValueError):
@@ -91,12 +101,22 @@ def snapshot(event_id: str, approvals: list[dict], workspace: Path) -> dict[str,
 
 
 def apply(event_id: str, approvals: list[dict], decisions: list[dict], *, workspace: Path,
-          snapshots: dict[str, str] | None = None, today: date | None = None) -> tuple[list[dict], list[dict]]:
+          snapshots: dict[str, str] | None = None, today: date | None = None,
+          calendar: Any = FROM_ENV) -> tuple[list[dict], list[dict]]:
     """사람의 결정(deepagents HITL 형식)을 받아 실행하고, 에이전트에 넘길 결정을 돌려준다.
 
     approvals[i] = {"index", "name", "args"} (session._approvals), decisions[i] = {"type": approve|edit|reject, ...}
     반환: (재개에 쓸 decisions, 결과 목록 [{index, name, status: executed|refused|rejected, detail}])
+    calendar: 구글 캘린더 클라이언트. 기본은 환경 변수로 정하고(꺼져 있으면 None), 테스트는 가짜나 None을 넘긴다.
+    구글 일시 오류면 calendar_sync.CalendarUnavailable을 그대로 올린다(재개하지 말고 승인 대기 유지).
     """
+    cal_box: list = []
+
+    def cal():
+        if not cal_box:
+            cal_box.append(calendar_sync.from_env() if calendar is FROM_ENV else calendar)
+        return cal_box[0]
+
     if len(approvals) != len(decisions):
         raise ValueError("approvals와 decisions 개수가 다릅니다")
     ws = Path(workspace)
@@ -117,8 +137,8 @@ def apply(event_id: str, approvals: list[dict], decisions: list[dict], *, worksp
         args = dict(args or {})
         expected = None if kind == "edit" and args != (req.get("args") or {}) else snapshots.get(str(req["index"]))
         try:
-            detail = _execute(ws, event_id, name, args, expected, today)
-        except (Refused, FormatError) as e:
+            detail = _execute(ws, event_id, name, args, expected, today, cal)
+        except (Refused, FormatError, calendar_sync.CalendarRefused) as e:
             msg = f"실행 전 재검증 실패: {e}"
             out_decisions.append({"type": "reject", "message": msg})
             results.append({"index": req["index"], "name": name, "status": "refused", "detail": msg})
@@ -165,7 +185,30 @@ def _event(ws: Path, event_id: str) -> InboxEvent:
     return InboxEvent(**meta)
 
 
+def _action_key(event_id: str, name: str, args: dict) -> str:
+    return hashlib.sha256(json.dumps([event_id, name, args], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def _already_done(ws: Path, key: str) -> dict | None:
+    p = ws / OUTBOX
+    if not p.exists():
+        return None
+    for line in p.read_text(encoding="utf-8").splitlines():
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if row.get("key") == key:
+            return row
+    return None
+
+
+_current_key: list[str] = []
+
+
 def _outbox(ws: Path, row: dict) -> None:
+    if _current_key:
+        row = {"key": _current_key[-1], **row}
     p = ws / OUTBOX
     p.parent.mkdir(parents=True, exist_ok=True)
     with p.open("a", encoding="utf-8") as f:
@@ -189,15 +232,28 @@ def _check_draft(ws: Path, event_id: str, target: Any, expected: str | None, *, 
     return rel, digest
 
 
-def _execute(ws: Path, event_id: str, name: str, args: dict, expected: str | None, today: date) -> str:
+def _execute(ws: Path, event_id: str, name: str, args: dict, expected: str | None, today: date, cal=lambda: None) -> str:
     if name not in ACTIONS:
         raise Refused(f"실행할 수 없는 도구: {name}")
     if was_rejected(ws, event_id, name):
         raise Refused("같은 이벤트에서 이미 거절된 행동입니다")
+    key = _action_key(event_id, name, args)
+    if _already_done(ws, key):
+        return f"이미 실행한 승인입니다(다시 실행하지 않음): {name}"
+    _current_key.append(key)
+    try:
+        return _dispatch(ws, event_id, name, args, expected, today, cal)
+    finally:
+        _current_key.pop()
+
+
+def _dispatch(ws: Path, event_id: str, name: str, args: dict, expected: str | None, today: date, cal) -> str:
     if name == "send_reply":
         return _send_reply(ws, event_id, args, expected)
     if name == "add_calendar_event":
-        return _add_calendar_event(ws, event_id, args)
+        return _add_calendar_event(ws, event_id, args, cal)
+    if name == "propose_goal_change":
+        return _propose_goal_change(ws, event_id, args)
     return _submit_application(ws, event_id, args, expected, today)
 
 
@@ -220,9 +276,10 @@ def _week_file(ws: Path, d: date) -> tuple[Path, date]:
     return ws / "calendar" / f"{y}-W{w:02d}.md", start
 
 
-def _add_calendar_event(ws: Path, event_id: str, args: dict) -> str:
+def _add_calendar_event(ws: Path, event_id: str, args: dict, cal=lambda: None) -> str:
     try:
-        item = CalendarItem(**{k: args.get(k) for k in ("date", "kind", "company", "title") if args.get(k) is not None})
+        item = CalendarItem(**{k: args.get(k) for k in ("date", "kind", "company", "title", "start", "end", "end_date")
+                               if args.get(k) not in (None, "")})
     except ValueError as e:
         raise Refused(f"일정 형식 오류: {e}") from e
     path, start = _week_file(ws, item.date)
@@ -234,13 +291,27 @@ def _add_calendar_event(ws: Path, event_id: str, args: dict) -> str:
     for it in week.items:
         if it.date == item.date and it.company == item.company and it.kind == item.kind:
             raise Refused(f"같은 날 같은 회사 일정이 이미 있습니다: {it.date} {it.title}")
+    # 여기까지 검증·중복 검사. 이제 실제 캘린더(켜져 있으면) → md 순서로 반영한다
+    client = cal()
+    google: dict = {}
+    if client is not None:
+        gid = calendar_sync.google_event_id(event_id, item)
+        ev = calendar_sync.upsert(client, calendar_sync.to_google_body(item, gid, description=f"취준 비서 승인 일정 (이벤트 {event_id})"))
+        google = {"google_event_id": gid, "google_link": ev.get("htmlLink", "")}
     week.items.append(item)
     meta = {"week_start": week.week_start.isoformat(),
-            "items": [{**i.model_dump(mode="json")} for i in week.items]}
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(dump_frontmatter(meta) + "\n\n" + body.lstrip("\n"), encoding="utf-8")
-    _outbox(ws, {"event_id": event_id, "action": "add_calendar_event", **item.model_dump(mode="json")})
-    return f"일정 추가: {item.date} {item.title} → /{path.relative_to(ws)}"
+            "items": [i.model_dump(mode="json", exclude_none=True) for i in week.items]}
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(dump_frontmatter(meta) + "\n\n" + body.lstrip("\n"), encoding="utf-8")
+    except OSError as e:
+        if google:
+            client.delete(google["google_event_id"])  # 사본(md)과 실제가 어긋나지 않게 되돌린다
+        raise Refused(f"일정 파일 기록 실패: {e}") from e
+    _outbox(ws, {"event_id": event_id, "action": "add_calendar_event", **item.model_dump(mode="json", exclude_none=True), **google})
+    when = f"{item.date} {item.start}~{item.end}" if item.start else str(item.date)
+    where = " + 구글 캘린더" if google else ""
+    return f"일정 추가: {when} {item.title} → /{path.relative_to(ws)}{where}"
 
 
 def _submit_application(ws: Path, event_id: str, args: dict, expected: str | None, today: date) -> str:
@@ -264,3 +335,32 @@ def _submit_application(ws: Path, event_id: str, args: dict, expected: str | Non
         f"| {today.isoformat()} | document | 지원서 제출 (승인, 초안 /{rel}) |\n", encoding="utf-8")
     _outbox(ws, {"event_id": event_id, "action": "submit_application", "job_path": job_rel, "draft_dir": rel, "sha256": digest})
     return f"모의 지원: /{job_rel} (초안 /{rel})"
+
+
+GOAL_FIELDS = ("adjacent_roles",)
+
+
+def _propose_goal_change(ws: Path, event_id: str, args: dict) -> str:
+    field = str(args.get("field") or "").strip()
+    if field not in GOAL_FIELDS:
+        raise Refused(f"바꿀 수 있는 목표 항목은 {', '.join(GOAL_FIELDS)}뿐입니다: {field or '(없음)'}")
+    value = args.get("value")
+    if isinstance(value, str):
+        value = [value]
+    roles = [str(v).strip() for v in (value or []) if str(v).strip()]
+    if not 1 <= len(roles) <= 3:
+        raise Refused("추가할 유사 직무는 1~3개여야 합니다")
+    path = ws / "my" / "goal.md"
+    meta, body = read_frontmatter(path)
+    goal = Goal(**meta)
+    if goal.target_role in roles:
+        raise Refused(f"목표 직무와 같은 값은 추가할 수 없습니다: {goal.target_role}")
+    added = [r for r in roles if r not in goal.adjacent_roles]
+    if not added:
+        raise Refused("이미 목표에 있는 유사 직무입니다")
+    meta["adjacent_roles"] = [*goal.adjacent_roles, *added]
+    Goal(**meta)  # 형식 확인
+    path.write_text(dump_frontmatter(meta) + "\n\n" + body.lstrip("\n"), encoding="utf-8")
+    _outbox(ws, {"event_id": event_id, "action": "propose_goal_change", "field": field, "added": added,
+                 "reason": str(args.get("reason") or "")})
+    return f"목표에 유사 직무 추가: {', '.join(added)} → /my/goal.md"
