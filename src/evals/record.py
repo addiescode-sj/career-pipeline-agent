@@ -79,9 +79,12 @@ def _run_step(sid: str, step: dict, ws: Path, out: Path, agent_factory, checkpoi
                 eid, step["today"], workspace=ws, decide=rec.decide(user, eid, ws), checkpointer=checkpointer,
                 agent_factory=lambda w, c: agent_factory(w, c).with_config(callbacks=[rec]))
             row["decision"] = res.get("decision")
+            if res.get("status") == "error":    # replay turned an agent crash into a fallback DEFER (CPA-72)
+                row["error"] = res.get("error") or "agent error"
         except Exception as e:    # one failed event must not lose the rest of the scenario
             row["error"] = f"{type(e).__name__}: {e}"
     logs = _jsonl(ws / "logs/decisions.jsonl")[n_log:]
+    row["by"] = next((r.get("by") for r in reversed(logs) if r.get("kind") == "decision"), None)
     row["approvals"] = [{k: r.get(k) for k in ("action", "args", "choice", "result", "message")}
                         for r in logs if r.get("kind") == "approval"]
     done = _jsonl(ws / "outbox/actions.jsonl")[n_out:]
