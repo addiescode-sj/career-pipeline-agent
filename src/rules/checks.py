@@ -26,8 +26,9 @@ from .schemas import GateResult
 
 DEFAULT_COOLDOWN_MONTHS = 6
 # hiring-timeline 스킬 표가 비었거나 유형이 없을 때 쓰는 값(추정치, 범위 상한). 키 = company.md 의 type
-DEFAULT_PROCESS_WEEKS = {"large": 8, "mid": 5, "startup": 4}
-FALLBACK_PROCESS_WEEKS = 4
+# 스킬 표(workspace/skills/hiring-timeline/SKILL.md)와 같은 값. 표가 정본이고, 표를 못 읽을 때만 쓴다.
+DEFAULT_PROCESS_WEEKS = {"large": 8, "mid": 5, "startup": 4, "public": 10, "unknown": 6}
+FALLBACK_PROCESS_WEEKS = 6
 # 입력 오류로 볼 예외. pydantic ValidationError·wsformat FormatError 는 ValueError 의 하위 클래스다.
 _INPUT_ERRORS = (ValueError, FileNotFoundError, KeyError, TypeError, OSError)
 
@@ -271,9 +272,12 @@ def in_progress_company(ev: InboxEvent, workspace=None) -> CompanyFolder | None:
 
 
 def check_capacity(today: str, event_path: str | None = None, *, workspace=None) -> GateResult:
-    """calendar/<YYYY>-W<ww>.md의 이번 주 부하(CalendarWeek.load: 서류·테스트·면접)가 weekly_capacity 이상인지 확인한다.
+    """이번 주 부하가 weekly_capacity 이상인지 확인한다.
 
-    이번 주 = today 가 속한 월~일. 파일이 없으면 부하 0. 막히면 다음 주 월요일에 재검토(DEFER).
+    부하 = calendar/<YYYY>-W<ww>.md의 서류·테스트·면접(CalendarWeek.load)
+         + 이번 주에 지원한 건(applications/*.md 의 applied). 같은 회사의 서류(document) 일정이 이번 주 캘린더에 있으면
+           그 지원은 이미 캘린더로 센 것으로 보고 더하지 않는다.
+    이번 주 = today 가 속한 월~일. 파일이 없으면 캘린더 부하 0. 막히면 다음 주 월요일에 재검토(DEFER).
     event_path 가 진행 중 전형 회사의 메일(kind: mail, company 의 지원 result: in_progress)이면 여력과 무관하게 통과한다.
     """
     try:
@@ -282,6 +286,7 @@ def check_capacity(today: str, event_path: str | None = None, *, workspace=None)
         cap = load_goal(base).weekly_capacity
         mon = t - timedelta(days=t.weekday())
         week = load_week(base, mon)
+        companies = load_companies(base)
         hit = None
         if event_path:
             ev, _, r = read_event(event_path, workspace)
@@ -293,7 +298,14 @@ def check_capacity(today: str, event_path: str | None = None, *, workspace=None)
     if hit is not None:
         apps = [company_rel(hit, "applications", f"{j}.md") for j, a in hit.applications.items() if a.result == "in_progress"]
         return _gr(False, "CAPACITY", f"{hit.company.name} 진행 중 전형 메일이라 주간 여력과 무관하게 통과", [r] + apps)
-    load = week.load() if week else 0
+    sun = mon + timedelta(days=6)
+    cal_load = week.load() if week else 0
+    doc_cos = {i.company for i in week.items if i.kind == "document"} if week else set()
+    applied = [company_rel(c, "applications", f"{j}.md")
+               for c in companies.values() for j, a in c.applications.items()
+               if mon <= a.applied <= sun and c.slug not in doc_cos]
+    load = cal_load + len(applied)
     blocked = load >= cap
-    reason = f"{mon}~{mon + timedelta(days=6)} 주 {load}/{cap}" + (f", 다음 주 큐(재검토 {mon + timedelta(days=7)})" if blocked else "")
-    return _gr(blocked, "CAPACITY", reason, ([cal] if week else []) + ["my/goal.md"])
+    detail = f" (일정 {cal_load} + 이번 주 지원 {len(applied)})" if applied else ""
+    reason = f"{mon}~{sun} 주 {load}/{cap}{detail}" + (f", 다음 주 큐(재검토 {mon + timedelta(days=7)})" if blocked else "")
+    return _gr(blocked, "CAPACITY", reason, ([cal] if week else []) + applied + ["my/goal.md"])

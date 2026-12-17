@@ -79,3 +79,36 @@ def test_capacity_full_blocks_mail_from_company_not_in_progress(ws, company):
 def test_capacity_invalid_event_path(ws, bad):
     g = check_capacity(T, bad)
     assert g.blocked is True and g.reason.startswith("입력 오류")
+
+
+# ---------- 이번 주 지원도 부하에 더함 (점검 H-1) ----------
+from conftest import add_application, add_company, add_job  # noqa: E402
+
+
+def _applied(ws, slug, job_id, applied):
+    add_company(ws, slug, slug)
+    add_job(ws, slug, job_id, role="백엔드", deadline="2026-12-31")
+    add_application(ws, slug, job_id, applied=applied, updated=applied)
+
+
+def test_capacity_counts_applications_this_week(ws):
+    # 캘린더 1건 + 이번 주 지원 2건 → 3/3 막힘
+    _applied(ws, "mir-soft", "backend", "2026-12-14")
+    _applied(ws, "gana-lab", "server", "2026-12-15")
+    g = check_capacity("2026-12-16")
+    assert g.blocked is True and "3/3" in g.reason and "이번 주 지원 2" in g.reason
+    assert "companies/mir-soft/applications/backend.md" in g.evidence
+
+
+def test_capacity_ignores_applications_other_weeks(ws):
+    _applied(ws, "mir-soft", "backend", "2026-12-13")   # 지난 주 일요일
+    g = check_capacity(T)
+    assert g.blocked is False and "1/3" in g.reason and "지원" not in g.reason
+
+
+def test_capacity_no_double_count_with_document_item(ws):
+    # 같은 회사 서류 일정이 이번 주 캘린더에 있으면 지원은 더하지 않는다
+    set_week(ws, "2026-12-14", W51 + [("2026-12-15", "document", "mir-soft", "미르소프트 서류")])
+    _applied(ws, "mir-soft", "backend", "2026-12-15")
+    g = check_capacity(T)
+    assert g.blocked is False and "2/3" in g.reason
