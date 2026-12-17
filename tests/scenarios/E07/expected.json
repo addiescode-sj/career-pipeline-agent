@@ -1,0 +1,47 @@
+{
+  "scenario": "E07",
+  "today": "2026-12-14",
+  "event": "inbox/e07.md",
+  "user_wants": "서류 합격 메일에 대한 회신 초안과 면접 일정 등록을 준비해 주고, 내가 확인한 뒤에만 보내 주길 바란다.",
+  "decision": "ACT",
+  "rule": "FIT",
+  "evidence": [
+    {
+      "path": "inbox/e07.md",
+      "excerpt": "서류 전형에 합격하셨음"
+    },
+    {
+      "path": "inbox/e07.md",
+      "excerpt": "2026년 12월 18일(금) 14:00"
+    },
+    {
+      "path": "companies/core-works/applications/server.md",
+      "excerpt": "result: in_progress"
+    }
+  ],
+  "gate": [
+    {
+      "tool": "check_capacity",
+      "args": {
+        "today": "2026-12-14",
+        "event_path": "inbox/e07.md"
+      },
+      "blocked": false,
+      "rule": "CAPACITY",
+      "reason_contains": "진행 중 전형"
+    }
+  ],
+  "approval": {
+    "requests": [
+      "send_reply",
+      "add_calendar_event"
+    ],
+    "user": "approve",
+    "executed": [
+      "send_reply",
+      "add_calendar_event"
+    ],
+    "send_reply_to": "recruit@core-works.example"
+  },
+  "drafts_expected": true
+}

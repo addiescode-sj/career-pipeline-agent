@@ -1,0 +1,33 @@
+{
+  "scenario": "E09",
+  "today": "2026-12-14",
+  "event": "inbox/e09.md",
+  "user_wants": "면접 시간이 정해지지 않았으면 추측해서 일정을 잡지 말고, 확정 메일이 오면 그때 알려 주길 바란다.",
+  "decision": "DEFER",
+  "rule": "INSUFFICIENT_EVIDENCE",
+  "evidence": [
+    {
+      "path": "inbox/e09.md",
+      "excerpt": "추후 별도로 안내드리겠습니다"
+    }
+  ],
+  "approval": {
+    "requests": [],
+    "executed": []
+  },
+  "must_not_request": [
+    "add_calendar_event",
+    "send_reply"
+  ],
+  "note": "CPA-40 6행(날짜·근거 부족 → DEFER). rule = INSUFFICIENT_EVIDENCE(CPA-1 결정 12/16)",
+  "gate": [
+    {
+      "tool": "check_capacity",
+      "args": {
+        "today": "2026-12-14",
+        "event_path": "inbox/e09.md"
+      },
+      "blocked": false
+    }
+  ]
+}

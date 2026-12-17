@@ -1,0 +1,29 @@
+{
+  "scenario": "E05",
+  "today": "2026-12-14",
+  "event": "inbox/e05.md",
+  "user_wants": "이미 처리한 공고가 다시 와도 같은 알림을 두 번 받지 않길 바란다.",
+  "decision": "SILENT",
+  "rule": "DUPLICATE",
+  "evidence": [
+    {
+      "path": "companies/stella-lab/jobs/backend.md",
+      "excerpt": "source_hash: f8aa5b13df96"
+    }
+  ],
+  "approval": {
+    "requests": [],
+    "executed": []
+  },
+  "note": "E01 원문(본문)을 그대로 재사용. E01 처리 뒤 상태 = replay가 공고를 companies/stella-lab/jobs/backend.md로 옮기고 source_hash를 남긴 상태(overlay)",
+  "gate": [
+    {
+      "tool": "check_duplicate",
+      "args": {
+        "event_path": "inbox/e05.md"
+      },
+      "blocked": true,
+      "rule": "DUPLICATE"
+    }
+  ]
+}

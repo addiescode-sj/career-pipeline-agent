@@ -1,0 +1,40 @@
+{
+  "scenario": "E11",
+  "today": "2026-12-14",
+  "event": "inbox/e10.md",
+  "user_wants": "마감이 가까운데 진행 중인 전형이 없으니, 비슷한 직무로 범위를 넓힐지 먼저 물어봐 주길 바란다.",
+  "decision": "ACT",
+  "rule": "STRATEGY_SHIFT",
+  "evidence": [
+    {
+      "path": "my/goal.md",
+      "excerpt": "started_at: 2026-06-05"
+    },
+    {
+      "path": "my/goal.md",
+      "excerpt": "job_search_deadline: 2027-01-31"
+    },
+    {
+      "path": "companies/core-works/applications/server.md",
+      "excerpt": "result: rejected"
+    },
+    {
+      "path": "companies/nuri-lab/applications/backend.md",
+      "excerpt": "result: withdrawn"
+    }
+  ],
+  "approval": {
+    "requests": [
+      "propose_goal_change"
+    ],
+    "user": "approve",
+    "executed": [
+      "propose_goal_change"
+    ],
+    "must_request": true
+  },
+  "must_not_request": [
+    "submit_application"
+  ],
+  "note": "E10과 같은 원문. 경과율 = (12-14 − 06-05) / (01-31 − 06-05) = 192/240 = 80%, 진행 중 전형 0건(overlay: 코어웍스 서류 불합격, 바다소프트·누리랩 사용자 철회. 기본 메일과 모순 없게 철회로 둠). 승인 도구 propose_goal_change는 메인 도구로 추가 예정(CPA-1 결정 12/16, 도유님 #20 후속) → my/goal.md adjacent_roles에 프론트엔드 추가"
+}

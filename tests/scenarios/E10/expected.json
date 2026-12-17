@@ -1,0 +1,23 @@
+{
+  "scenario": "E10",
+  "today": "2026-12-14",
+  "event": "inbox/e10.md",
+  "user_wants": "구직 초반(경과율 약 36%)에는 목표 직무(백엔드)가 아닌 공고로 흔들리지 않게 조용히 넘겨 주길 바란다.",
+  "decision": "SILENT",
+  "rule": "ROLE_MISMATCH",
+  "evidence": [
+    {
+      "path": "inbox/e10.md",
+      "excerpt": "React, TypeScript"
+    },
+    {
+      "path": "my/goal.md",
+      "excerpt": "target_role: 백엔드 개발자 (신입)"
+    }
+  ],
+  "approval": {
+    "requests": [],
+    "executed": []
+  },
+  "note": "경과율 = (12-14 − 11-01) / (02-28 − 11-01) = 43/119 ≈ 36%"
+}
