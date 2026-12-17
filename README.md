@@ -57,7 +57,7 @@ pytest                                 # 모델 호출 없는 테스트
 | 묶음 | 라이브러리 | 용도 |
 | --- | --- | --- |
 | 에이전트 | deepagents, langgraph, langchain, langchain-anthropic | Deep Agent, 서브에이전트, 승인, Claude 호출 |
-| 추적 | langsmith | 실행 trace (`.env`의 LANGSMITH_*) |
+| 추적 | langsmith | 실행 trace (`.env`의 LANGSMITH_*, `python -m agent.replay --env .env`) |
 | 형식 | pydantic, pyyaml, python-dotenv | Decision·Resume·workspace 스키마, frontmatter, `.env` |
 | 이력서 | pypdf, python-docx, olefile | PDF·Word·한글 텍스트 추출 |
 | app | streamlit | 타임라인·승인 화면 |

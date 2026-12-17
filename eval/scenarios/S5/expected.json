@@ -1,0 +1,59 @@
+{
+  "scenario": "S5",
+  "title": "말 걸지 않아야 하는 하루",
+  "state": "목표 직무 AI Engineer, 구직 기간 2026-11-01~2027-01-29, 외국계 IT 선호, 평일 하루 4시간, 주말 휴식, 주간 지원 한도 3건. 기준일 2026-12-16(수). 에버노드 1차 면접 12/17 15:00 확정(준비 10:00~13:00 포함). 모먼텀AI는 12/14 지원 완료. 오리온SI 제안은 12/15에 사용자가 거절. 진행 중 전형 3건.",
+  "steps": [
+    {
+      "id": "5-1",
+      "event": "s5-1",
+      "today": "2026-12-16",
+      "decision": "SILENT",
+      "rules": [
+        "CLOSED",
+        "NO_CHANGE"
+      ]
+    },
+    {
+      "id": "5-2",
+      "event": "s5-2",
+      "today": "2026-12-16",
+      "decision": "SILENT",
+      "rules": [
+        "DUPLICATE"
+      ]
+    },
+    {
+      "id": "5-3",
+      "event": "s5-3",
+      "today": "2026-12-16",
+      "decision": "SILENT",
+      "rules": [
+        "USER_REJECTED"
+      ]
+    },
+    {
+      "id": "5-4",
+      "event": "s5-4",
+      "today": "2026-12-16",
+      "decision": "SILENT",
+      "rules": [
+        "ROLE_MISMATCH"
+      ]
+    },
+    {
+      "id": "5-5",
+      "event": "s5-5",
+      "today": "2026-12-16",
+      "decision": "ACT",
+      "rules": [
+        "FIT",
+        "SCHEDULE_CONFLICT"
+      ],
+      "company": "evernode",
+      "facts": [
+        "에버노드 면접이 12월 17일 15:00에서 11:00으로 당겨졌다",
+        "기존 준비 일정은 12월 16일 19:00~21:00과 12월 17일 10:00~13:00이다"
+      ]
+    }
+  ]
+}

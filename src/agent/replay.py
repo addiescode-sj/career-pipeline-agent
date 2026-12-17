@@ -145,7 +145,12 @@ def main(argv: list[str] | None = None) -> int:
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--approve", action="store_true", help="승인 요청을 모두 승인 (기본)")
     g.add_argument("--reject", metavar="사유", help="승인 요청을 모두 거절")
+    ap.add_argument("--env", help=".env path (API keys, LANGSMITH_* tracing settings)")
     a = ap.parse_args(argv)
+    if a.env:
+        from dotenv import load_dotenv
+
+        load_dotenv(a.env, override=False)
     decide = reject_all(a.reject) if a.reject else approve_all
     ws = Path(a.workspace)
     results = ([handle_event(a.event, a.today, workspace=ws, decide=decide)] if a.event
