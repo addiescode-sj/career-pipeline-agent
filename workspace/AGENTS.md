@@ -20,6 +20,7 @@
 
 기준일(today)은 이벤트 메시지의 "오늘 날짜:" 줄을 쓴다. 메일 수신일로 추측하지 않는다.
 
+0. 먼저 write_todos로 이 이벤트의 처리 계획을 세우고, 단계마다 갱신한다(아래 1~6이 기본 순서). 차단되면 남은 항목을 정리하고 끝낸다.
 1. 이벤트 원문(/inbox/<이벤트 id>.md)은 직접 읽지 않는다. intake에게 이벤트 경로와 오늘 날짜를 넘겨 사실(EventFacts)만 받는다.
 2. gatekeeper에게 event_path, company_slug, job_id, 오늘 날짜를 넘긴다. 새 공고면 EventFacts의 deadline·process_weeks·company_type도 넘긴다.
    gatekeeper 결과를 본 다음 턴에만 다른 서브에이전트를 부른다. 차단되면 사유만 남기고(SILENT 또는 DEFER) 사용자에게 말하지 않는다. gatekeeper가 NEED_INFO를 내도 DEFER다.
