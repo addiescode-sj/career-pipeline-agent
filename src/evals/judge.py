@@ -180,4 +180,9 @@ async def _judge(record: dict, expected: dict, out: Path, judge: Judge) -> dict[
 
 def judge_record(record: dict, expected: dict, out: Path, judge: Judge) -> dict[str, dict]:
     """{"judge.S1-4": {"score", "human", "comment"}, "quality.Q.1-3": ...}"""
-    return asyncio.run(_judge(record, expected, out, judge))
+    # One long-lived loop: the shared AsyncOpenAI client keeps pooled connections bound to the loop that opened
+    # them, so a fresh asyncio.run() per record fails later calls with "Event loop is closed".
+    return _LOOP.run_until_complete(_judge(record, expected, out, judge))
+
+
+_LOOP = asyncio.new_event_loop()    # ponytail: not thread-safe; judge_record is called sequentially

@@ -1,4 +1,5 @@
 """CPA-48 evaluation: the grader must pass an ideal agent and fail a careless one. No real model or LangSmith calls."""
+import asyncio
 import json
 import os
 import re
@@ -277,6 +278,19 @@ def test_judge_error_leaves_item_unscored(tmp_path):
 
     rep = run_all(tmp_path, IDEAL, Broken(), ids=["S1"])
     assert rep["items"]["S1-6"] is None and rep["scenarios"]["S1"]["status"] == "미완료"
+
+
+def test_judge_calls_share_one_open_loop(tmp_path):
+    # A real AsyncOpenAI client binds pooled connections to a loop; a closed loop broke later records
+    loops = set()
+
+    class LoopSpy(FakeJudge):
+        async def rubric(self, *a):
+            loops.add(asyncio.get_running_loop())
+            return 5.0
+
+    run_all(tmp_path, IDEAL, LoopSpy(), ids=["S1", "S2"])
+    assert len(loops) == 1 and not next(iter(loops)).is_closed()
 
 
 # ---------- LangSmith ----------
