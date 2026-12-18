@@ -192,8 +192,9 @@ class LocalBackend:
         return self._traced(event_id, self.s.resume_event(event_id, decisions, **self.kw))
 
     def _traced(self, event_id: str, res: dict) -> dict:
-        """실행이 멈추거나 끝날 때마다 실행 기록을 남긴다(CPA-26). 승인 대기 중에도 그때까지의 계획·근거가 보인다."""
-        from agent.replay import record_trace
+        """실행이 멈추거나 끝날 때마다 실행 기록을 남긴다(CPA-26). 승인 대기 중에도 그때까지의 계획·근거가 보인다.
+        기록 뒤에 승인 대기가 아닌 체크포인트 thread를 지운다(CPA-91)."""
+        from agent.replay import prune, record_trace
 
         try:
             record_trace(event_id, res, workspace=self.ws,
@@ -201,6 +202,7 @@ class LocalBackend:
                          checkpointer=self.kw.get("checkpointer"))
         except Exception:  # noqa: BLE001 — 기록 실패로 판단·승인 흐름을 멈추지 않는다
             pass
+        prune(self.ws, self.kw.get("checkpointer"))   # CPA-91: after record_trace, keep only pending threads
         return res
 
     def run_trace(self, event_id: str) -> str | None:
@@ -381,6 +383,17 @@ def fields_to_decisions(approvals: list[dict], picks: dict[int, str], fields: di
                     raise ValueError(f"{ARG_LABEL.get(k, k)} 값을 확인해 주세요") from e
         out[i] = {"type": "approve"} if args == orig else {"type": "edit", "args": args}
     return out
+
+
+def error_text(e: BaseException) -> str:
+    """에이전트 호출 중 예상 못 한 오류 → 화면 안내 한 줄. 파이썬 오류 전체(traceback)는 화면에 띄우지 않는다."""
+    first = (str(e).splitlines() or [""])[0]
+    low = first.lower()
+    if "authentication" in low or "api key" in low or "api_key" in low or "401" in low:
+        return "모델 키를 찾지 못했어요. 저장소 루트 .env 의 ANTHROPIC_API_KEY 를 확인해 주세요. 메일은 '다시 판단'에 남아 있어요."
+    if "rate" in low and "limit" in low or "429" in low or "overloaded" in low or "529" in low:
+        return "모델이 잠시 바빠요. 잠시 뒤 '다시 판단'을 눌러 주세요."
+    return f"판단 중 오류가 났어요({type(e).__name__}). 메일은 '다시 판단'에 남아 있어요. {first[:200]}".strip()
 
 
 def result_parts(row: dict, outbox: list[dict]) -> tuple[str, str, str, str]:

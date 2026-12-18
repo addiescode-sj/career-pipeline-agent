@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import calendar
+import json
 import re
 from datetime import date, timedelta
 from pathlib import Path
@@ -485,3 +486,58 @@ def check_rejected(event_path: str, *, workspace=None) -> GateResult:
         return _gr(False, "USER_REJECTED", f"거절 기록은 있으나 {waived[0]}", [r, wsf.REJECTIONS] + waived[1])
     # 걸린 행이 없으면 근거 경로를 더하지 않는다(check_cooldown 의 '지원 기록 없음'과 같음). 통과한 GateReport 의 evidence 가 늘지 않는다
     return _gr(False, "USER_REJECTED", "같은 회사·직무의 지원 제안을 거절한 기록 없음", [])
+
+
+# ---------- Rejection rows for one event (CPA-90) ----------
+# my/rejections.md is no longer attached to every main call as memory. The session puts only the rows about the
+# event's company into the first message, so the cost grows with that company's rows, not with the whole table.
+
+def _domain(addr: str) -> str:
+    return (addr or "").rpartition("@")[2].strip().lower()
+
+
+def related_rejections(event_path: str, *, workspace=None) -> list[str]:
+    """Raw my/rejections.md table lines about the event's company, in file order. Empty when nothing matches.
+
+    A row matches when any of these holds (rules.workspace.rejections() is not reused: it drops the raw text of
+    non-JSON rows, and send_reply rows carry only {to, draft_path}):
+    1. JSON args name the company: `company`, or the company folder of `job_path`
+    2. send_reply `to` has the same domain as the event `sender`
+    3. a non-JSON action cell contains the event company name (hand-written rows such as the E14 fixture)
+    The same event id always matches. Unreadable events or a missing table give an empty list.
+    """
+    try:
+        ev, _, rel = read_event(event_path, workspace)
+        c = find_company(ev.company, workspace)
+    except _INPUT_ERRORS:
+        return []
+    p = wsf.resolve(wsf.REJECTIONS, workspace)
+    if not p.is_file():
+        return []
+    names = {n for n in (norm_company(ev.company), *((norm_company(c.company.name), c.slug) if c else ())) if n}
+    sender = _domain(ev.sender)
+    eid = wsf.event_id(rel)
+    out = []
+    for line in p.read_text(encoding="utf-8").splitlines():
+        cells = [x.strip() for x in line.strip().strip("|").split("|")]
+        if len(cells) < 3 or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", cells[0]):
+            continue
+        action, _, raw = cells[2].partition(" ")
+        try:
+            args = json.loads(raw) if raw.strip() else None
+        except json.JSONDecodeError:
+            args = None
+        if not isinstance(args, dict):
+            hit = any(n in norm_company(cells[2]) for n in names)
+        else:
+            slug = ""
+            if args.get("job_path"):
+                try:
+                    slug = job_ref(str(args["job_path"]))[0]
+                except ValueError:
+                    pass
+            hit = (norm_company(str(args.get("company") or "")) in names or slug in names
+                   or (action == "send_reply" and bool(sender) and _domain(str(args.get("to") or "")) == sender))
+        if hit or wsf.event_id(cells[1]) == eid:
+            out.append(line.strip())
+    return out

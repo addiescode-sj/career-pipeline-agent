@@ -7,7 +7,7 @@ create_deep_agent에 파일시스템 백엔드, 메모리(AGENTS.md), 플래닝(
 안전장치 (CPA-30, plans/CPA-30.md):
 - 메인의 파일 쓰기는 /drafts/** 만 허용. outbox·calendar·rejections 같은 상태 파일은 executor만 쓴다
 - deepagents가 자동으로 붙이는 general-purpose 서브에이전트는 메인 도구를 물려받으므로, 도구 없는 같은 이름 spec으로 막는다
-- 거절 기록(/my/rejections.md)을 AGENTS.md와 함께 memory로 매번 읽는다
+- memory는 AGENTS.md뿐이다. 거절 기록(/my/rejections.md)은 매번 싣지 않고, 세션이 이벤트 회사의 행만 첫 메시지에 넣는다 (CPA-90)
 - PipelineGuard(CPA-7): gatekeeper 차단·보류 뒤의 위임과, 이미 거절된 외부 행동 제안을 코드가 막는다 (agent/guard.py)
 
 메인 고정분 축소 (CPA-92, plans/CPA-92.md): 메인 호출마다 붙는데 메인이 쓰지 않는 것을 뺀다.
@@ -44,7 +44,7 @@ APPROVAL_TOOLS = ("send_reply", "add_calendar_event", "submit_application", "pro
 
 DEFAULT_MODEL = "anthropic:claude-sonnet-5-5"
 
-MEMORY = ["/AGENTS.md", "/my/rejections.md"]
+MEMORY = ["/AGENTS.md"]
 
 
 def prompt_version() -> str:
@@ -98,7 +98,9 @@ def build_agent(
     - model: 생략하면 환경 변수 AGENT_MODEL("provider:model"), 없으면 DEFAULT_MODEL
     - tools / subagents: 생략하면 agent.tools.TOOLS, agent.subagents.build_subagents(workspace) (CPA-47의 서브에이전트 5개, CPA-54)
     - workspace: 에이전트가 읽고 쓰는 폴더. 경로는 이 폴더 기준 "/companies/<slug>/jobs/..." 형태로 보인다 (workspace/README.md)
-    - checkpointer: 승인 재개에 필요. 생략하면 메모리 체크포인터
+    - checkpointer: 승인 재개에 필요. 생략하면 MemorySaver(테스트·한 프로세스 안 실험용, 재시작하면 승인 대기를 잃음).
+      앱·재생(agent.session)은 영속 checkpointer session.sqlite_checkpointer(logs/checkpoints.sqlite)를 넘긴다.
+      끝난 thread는 session.prune_checkpoints가 지운다 (CPA-91)
     - response_format: 최종 판단 형식. 보통 rules.schemas.Decision. pydantic 클래스를 넘기면 Claude 모델일 때
       ProviderStrategy(네이티브 구조화 출력)로 감싼다. Opus·Sonnet 5.5는 ToolStrategy의 강제 tool_choice를
       400으로 거부하기 때문이다(CPA-45에서 확인, subagents.common.structured와 같은 규칙). 이미 strategy면 그대로 쓴다
@@ -147,5 +149,5 @@ def build_agent(
         permissions=MAIN_PERMISSIONS,
         interrupt_on=interrupt_on or None,
         response_format=response_format,
-        checkpointer=checkpointer if checkpointer is not None else MemorySaver(),
+        checkpointer=checkpointer if checkpointer is not None else MemorySaver(),   # test-only default
     )

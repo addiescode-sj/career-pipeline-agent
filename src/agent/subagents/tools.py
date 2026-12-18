@@ -81,7 +81,7 @@ def gate(event_path: str, company_slug: str, job_id: str, today: str, *,
 
     순서: 중복·닫힘 → 거절 기록 → 쿨타임 → 전형 기간 → 준비 시간(CPA-76, rule=TIMELINE) → 이번 주 여력 (CPA-40 판정 순서).
     - 거절 기록(CPA-80)은 공고 이벤트(kind: job)만 본다. 여력이 찬 주에도 DEFER로 다시 떠오르지 않게 여력보다 앞에 둔다.
-      메일의 거절 기록(재안내 등)은 메인 LLM이 /my/rejections.md로 판단한다.
+      메일의 거절 기록(재안내 등)은 메인 LLM이 첫 메시지의 거절 기록(CPA-90, 같은 회사 행만)으로 판단한다.
     - 진행 중 전형 회사의 메일은 새 지원 판단이 아니므로 쿨타임·전형 기간을 건너뛴다(면접 메일을 마감 지남으로 침묵하지 않게).
     - 새 공고(job_id 없음)는 deadline·process_weeks·company_type으로 전형 기간을 본다.
     - 입력이 비어 실행할 수 없는 규칙은 skipped에 남긴다.

@@ -115,7 +115,7 @@ def test_general_purpose_subagent_is_blocked(monkeypatch, tmp_path):
 
     gp = [s for s in seen["subagents"] if s["name"] == "general-purpose"]
     assert len(gp) == 1 and gp[0]["tools"] == []
-    assert "/my/rejections.md" in seen["memory"]
+    assert seen["memory"] == ["/AGENTS.md"]   # CPA-90: rejections go into the first message, not memory
     assert {t.name for t in seen["tools"]} == {"send_reply", "add_calendar_event", "submit_application", "propose_goal_change"}
     assert set(seen["interrupt_on"]) == {"send_reply", "add_calendar_event", "submit_application", "propose_goal_change"}
 

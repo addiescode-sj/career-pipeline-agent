@@ -1,5 +1,5 @@
 """에이전트·서브에이전트 시스템 프롬프트와 description의 단일 출처 (CLAUDE.md "프롬프트 단일 출처").
-변경: 2026-12-18 CPA-92 메인 고정분 축소(메인 memory 틀·숨긴 도구 안내 추가) / 이전: CPA-76 재촉 표현 금지(strategist advice·writer 초안)
+변경: 2026-12-18 CPA-92 메인 고정분 축소(메인 memory 틀·숨긴 도구 안내 추가) / 이전: CPA-90 거절 기록을 memory에서 빼고 이벤트 회사의 행만 첫 메시지에(EVENT_REJECTIONS), send_reply·propose_goal_change 설명
 
 코드 파일에는 프롬프트 문자열을 직접 쓰지 않고 여기 상수를 참조한다.
 스킬 본문(workspace/skills/*/SKILL.md)과 구조화 출력 Field(description=...)는 예외.
@@ -194,12 +194,17 @@ EVENT_MESSAGE = ("새 이벤트가 들어왔습니다: {path}\n원문은 직접 
 # 위 메시지에 오늘 날짜를 붙인 것. 에이전트는 날짜를 모르므로 재생(replay)·세션은 이것을 쓴다. {path}, {today} = "YYYY-MM-DD"
 EVENT_MESSAGE_TODAY = EVENT_MESSAGE + "\n오늘 날짜: {today}"
 
+# 첫 메시지 끝에 붙이는 거절 기록 (CPA-90). 거절 기록 전체는 memory로 매번 싣지 않고, 코드(rules.checks.related_rejections)가
+# 이벤트 회사의 행만 골라 넣는다. {rows} = my/rejections.md 표 줄 그대로
+EVENT_REJECTIONS = "이 이벤트 회사에 대한 거절 기록(근거 /my/rejections.md, 같은 회사 행만):\n| 날짜 | 이벤트 | 거절한 행동 | 사유 |\n{rows}"
+EVENT_REJECTIONS_NONE = "이 이벤트 회사에 대한 거절 기록: 없음 (근거 /my/rejections.md)"
+
 # ---------- 메인 외부 행동 도구 (CPA-30). 모두 사람 승인(interrupt_on) 뒤에만 실행된다 ----------
 
 SEND_REPLY = (
     "전형 메일(서류 합격·면접 일정 등)의 원래 발신자에게 /drafts/<이벤트 id>/의 회신 초안을 보내자고 제안한다. "
     "사람이 승인해야 보내지며, 받는 사람은 원래 발신자만 허용된다. "
-    "writer가 초안을 만든 뒤, Decision이 ACT일 때만 부른다. /my/rejections.md에 같은 이벤트, 또는 같은 전형·같은 일정에 대한 send_reply 거절이 있으면 부르지 않는다(재안내 메일 포함).\n"
+    "writer가 초안을 만든 뒤, Decision이 ACT일 때만 부른다. 첫 메시지의 거절 기록(/my/rejections.md)에 같은 이벤트, 또는 같은 전형·같은 일정에 대한 send_reply 거절이 있으면 부르지 않는다(재안내 메일 포함).\n"
     "인자: to = 이벤트 메일의 발신자 주소, draft_path = '/drafts/<이벤트 id>/<파일>.md'"
 )
 
@@ -225,7 +230,7 @@ SUBMIT_APPLICATION = (
 PROPOSE_GOAL_CHANGE = (
     "구직 마감이 가까운데 진행 중인 전형이 거의 없을 때, 목표에 유사 직무를 추가하자고 제안한다(전략 전환). "
     "사람이 승인해야 /my/goal.md의 adjacent_roles에 추가된다. strategist가 전략 전환이 필요하다고 판단했을 때만 부른다. "
-    "/my/rejections.md에 같은 이벤트의 propose_goal_change가 있으면 부르지 않는다.\n"
+    "첫 메시지의 거절 기록(/my/rejections.md)에 같은 이벤트의 propose_goal_change가 있으면 부르지 않는다.\n"
     "인자: field = 'adjacent_roles', value = 추가할 유사 직무 1~3개 목록, reason = 사용자에게 보여 줄 제안 이유. strategist의 advice(남은 기간·서류 통과 수·진행 중 전형 수·겹치는 기술 2개 이상이 든 문장)를 그대로 옮긴다. 줄이거나 %로 바꿔 쓰지 않는다"
 )
 

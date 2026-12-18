@@ -125,6 +125,23 @@ def _new_sqlite_checkpointer(workspace: Path):
     return SqliteSaver(sqlite3.connect(p, check_same_thread=False), serde=serde)
 
 
+def prune_checkpoints(workspace: Path, checkpointer: Any = None) -> int:
+    """승인 대기(logs/pending/*.json)에 없는 체크포인트 thread를 모두 지운다 (CPA-91). 지운 thread 수를 돌려준다.
+
+    record_trace(CPA-64)가 끝난 thread를 get_state로 다시 읽으므로 반드시 그 뒤에 부른다. 멱등이라 여러 번 불러도 된다.
+    서브에이전트 체크포인트도 같은 thread_id(다른 checkpoint_ns)로 저장돼 함께 지워진다.
+    알려진 한계: _LOCK은 프로세스 안에서만 잡힌다. 같은 workspace를 두 프로세스가 동시에 돌리는 구성은 지원하지 않는다.
+    """
+    cp = checkpointer if checkpointer is not None else sqlite_checkpointer(workspace)
+    with _LOCK:   # never delete a thread that is still running in this process
+        keep = {p.get("thread_id") for p in list_pending(workspace)}
+        threads = {c.config["configurable"]["thread_id"] for c in cp.list(None)}
+        stale = sorted(threads - keep)
+        for tid in stale:
+            cp.delete_thread(tid)
+    return len(stale)
+
+
 def default_agent_factory(workspace: Path, checkpointer: Any):
     from rules.schemas import Decision
 
@@ -258,9 +275,17 @@ def _start(event_id: str, workspace: Path, agent_factory: AgentFactory, checkpoi
     agent = agent_factory(Path(workspace), checkpointer if checkpointer is not None else sqlite_checkpointer(workspace))
     cfg = _config(pend)
     template = getattr(prompts, "EVENT_MESSAGE_TODAY", prompts.EVENT_MESSAGE)   # 오늘 날짜 칸이 생기면 자동으로 사용
-    msg = template.format(path=f"/{rel}", today=today.isoformat())
+    msg = template.format(path=f"/{rel}", today=today.isoformat()) + "\n" + _rejections_note(rel, Path(workspace))
     state = agent.invoke({"messages": [{"role": "user", "content": msg}]}, {**cfg, "run_id": run_id})
     return _step(Path(workspace), agent, cfg, pend, state)
+
+
+def _rejections_note(rel: str, workspace: Path) -> str:
+    """Rejection rows about this event's company for the first message (CPA-90). Replaces my/rejections.md as memory."""
+    from rules.checks import related_rejections
+
+    rows = related_rejections(rel, workspace=workspace)
+    return prompts.EVENT_REJECTIONS.format(rows="\n".join(rows)) if rows else prompts.EVENT_REJECTIONS_NONE
 
 
 def _duplicate_gate(event_id: str, rel: str, workspace: Path) -> dict | None:
