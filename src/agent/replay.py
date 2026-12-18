@@ -270,7 +270,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--workspace", default="workspace")
     ap.add_argument("--today", default=date.today().isoformat(),
                     help="판단 기준일 YYYY-MM-DD (예제 데이터는 2026-12-14 주 기준)")
-    ap.add_argument("--env", default=".env", help=".env 경로 (있으면 읽음. 값은 출력하지 않는다)")
+    ap.add_argument("--env", default=".env", help=".env 경로 (있으면 읽음. API 키·LANGSMITH_* 추적 설정. 값은 출력하지 않는다)")
     ap.add_argument("--event", help="이 이벤트 하나만 (inbox/<id>.md 의 id)")
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--approve", action="store_true", help="승인 요청을 모두 승인 (기본)")

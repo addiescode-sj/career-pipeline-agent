@@ -26,6 +26,8 @@ dependencies = [
 app = ["streamlit>=1.68", "langgraph-checkpoint-sqlite>=3.2"]
 # 구글 캘린더 연동 (CPA-56). CALENDAR_SYNC=google일 때만 import한다
 calendar = ["google-api-python-client>=2.204", "google-auth-oauthlib>=1.6"]
+# e2e 평가의 LLM 심판 (CPA-48, src/evals). instructor(ragas 의존성)가 jiter<0.19를 요구한다
+eval = ["ragas>=0.4.4,<0.5", "openai>=3.72,<4"]
 # reportlab: data/generators의 PDF 이력서 생성용
 dev = ["pytest>=9", "reportlab>=5"]
 
