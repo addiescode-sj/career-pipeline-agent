@@ -513,3 +513,14 @@ def test_act_main_average_counts_only_main_calls_of_actual_act_steps():
             {"decision": {"decision": "ACT"}}]                                  # old record without calls
     assert report.act_main(rows) == {"avg": 200, "calls": 2}
     assert report.act_main([]) == {"avg": None, "calls": 0}
+
+
+def test_other_company_judge_reads_drafts_only():
+    """S2-5: the user-facing summary may name the clashing schedule; only what goes to the company is judged (CPA-99)."""
+    from evals.record import drafts_text
+
+    row = {"decision": {"decision": "ACT", "reason": "브릿지로직 과제 시간과 겹쳐요"}, "approvals": [],
+           "drafts": {"reply.md": "기존 일정과 겹쳐 참석이 어렵습니다."}}
+    assert "브릿지로직" not in drafts_text(row) and "기존 일정과 겹쳐" in drafts_text(row)
+    assert drafts_text(row | {"decision": {"decision": "SILENT"}}) == ""
+    assert next(i for i in judge.ITEMS["S2"] if i[0] == "S2-5")[4] is drafts_text
