@@ -159,7 +159,7 @@ def test_gate_skips_rules_without_input(monkeypatch):
     r = sub_tools.gate("/inbox/e01.md", "", "", "2026-12-14")
     assert calls == ["DUPLICATE", "CAPACITY"]
     # 기본 workspace에는 inbox/e01.md가 없어 공고인지 알 수 없다 → 거절 기록 검사도 건너뛴다
-    assert [x.split(":")[0] for x in r.skipped] == ["check_rejected", "check_cooldown", "check_timeline"]
+    assert [x.split(":")[0] for x in r.skipped] == ["check_rejected", "check_cooldown", "check_timeline", "check_prep"]
 
 
 def test_gate_checks_rejections_right_after_duplicate(real_ws, monkeypatch):
@@ -196,7 +196,8 @@ def test_gate_s5_deadline_reminder_of_rejected_job(tmp_path):
     # 거절 기록이 없으면 지금처럼 통과하고(여력 2/2라 CAPACITY), 거절 검사 결과는 checks에 남는다
     (ws / "my" / "rejections.md").write_text("# 거절 기록\n", encoding="utf-8")
     r = sub_tools.gate("/inbox/s5-3.md", "orion-si", "ai-engineer", "2026-12-16", workspace=ws)
-    assert r.rule == "CAPACITY" and [c.rule for c in r.checks] == ["DUPLICATE", "USER_REJECTED", "COOLDOWN", "TIMELINE", "CAPACITY"]
+    # 전형 기간 다음 준비 시간 검사(CPA-76, rule=TIMELINE)도 통과한다
+    assert r.rule == "CAPACITY" and [c.rule for c in r.checks] == ["DUPLICATE", "USER_REJECTED", "COOLDOWN", "TIMELINE", "TIMELINE", "CAPACITY"]
 
 
 def test_gate_need_info_when_rule_missing(monkeypatch):

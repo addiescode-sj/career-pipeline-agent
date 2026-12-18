@@ -386,6 +386,24 @@ def prep_days(today: date, until: date, until_time: str, goal: Goal, entries: li
     return out
 
 
+def hours_before_deadline(today: date, until: date, until_time: str, goal: Goal, entries: list[Entry]) -> int:
+    """오늘부터 마감 전까지 준비에 쓸 수 있는 시간 합(정수 시간). CPA-76 준비 시간 부족 검사의 가용 시간.
+
+    - 오늘: 후보 시간대(10~18시) 중 빈 정시 구간, 마감이 오늘이면 마감 시각 전까지. 하루 한도(daily_hours) 이하
+    - 내일부터: prep_days()와 같은 기준(08~22시 빈 구간, 하루 한도, 쉬는 날 제외)
+    """
+    total = 0
+    if not is_rest_day(today, goal) and until >= today:
+        end_h = WORK_END
+        if until == today and until_time:
+            lim = _t(until_time)
+            end_h = min(end_h, lim.hour)
+        free = [h for h in range(PREP_PREFERRED_START, end_h) if not conflicts(today, _hour(h), _hour(h + 1), entries)]
+        total += min(len(free), max(0, int(goal.daily_hours - _prep_hours(today, entries))))
+    total += sum(min(len(d.free), d.cap) for d in prep_days(today, until, until_time, goal, entries))
+    return total
+
+
 def _greedy(hours: int, days: list[PrepDay], starts: list[int], block_max: int) -> tuple[list[Slot], int]:
     """이른 날부터 하루 한 블록씩. 그날 낼 수 있는 가장 긴 구간을, 같은 길이면 starts 순서로 고른다."""
     blocks, left = [], hours
