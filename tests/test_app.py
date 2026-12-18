@@ -234,3 +234,49 @@ def test_streamlit_shows_trace_panel():
     next(b for b in at.button if b.label == "남은 메일 전부 도착").click().run()
     assert not at.exception
     assert any(e.label.startswith("🧭 에이전트가 한 일") for e in at.expander)
+
+
+def test_calendar_card_uses_korean_kind_and_company_name():
+    cal = {"name": "add_calendar_event", "args": {"date": "2026-12-18", "start": "14:00", "end": "15:00", "kind": "interview",
+                                                   "company": "core-works", "title": "코어웍스 1차 면접"}}
+    rows = dict(B.action_rows(cal, {"company": "코어웍스"}))
+    assert rows["종류"] == "면접" and rows["회사"] == "코어웍스"
+    assert dict(B.action_rows(cal, {}))["회사"] == "core-works"   # 메일에 회사 이름이 없으면 인자 그대로
+    assert B.RULE_LABEL["CAPACITY"] == "주간 여력"
+
+
+def test_fields_to_decisions_edits_only_changed_and_parses_non_text():
+    reqs = [{"index": 0, "name": "add_calendar_event", "args": {"date": "2026-12-18", "title": "면접"}},
+            {"index": 1, "name": "x", "args": {"n": 3}}]
+    same = B.fields_to_decisions(reqs, {0: "approve", 1: "approve"}, {0: {"date": "2026-12-18", "title": "면접"}, 1: {"n": "3"}})
+    assert same == {0: {"type": "approve"}, 1: {"type": "approve"}}
+    out = B.fields_to_decisions(reqs, {0: "approve", 1: "reject"}, {0: {"date": "2026-12-19", "title": "면접"}}, "싫어요")
+    assert out[0] == {"type": "edit", "args": {"date": "2026-12-19", "title": "면접"}}
+    assert out[1] == {"type": "reject", "message": "싫어요"}
+    with pytest.raises(ValueError):
+        B.fields_to_decisions(reqs, {0: "approve", 1: "approve"}, {1: {"n": "{x"}})
+
+
+def test_result_parts_badges_without_emoji():
+    ok = B.result_parts({"action": "add_calendar_event", "result": "executed"}, [{"action": "add_calendar_event", "google_link": "https://c.example/e"}])
+    assert ok[:2] == ("실행함", "b-ok") and ok[3] == "https://c.example/e" and "✅" not in ok[2]
+    assert B.result_parts({"action": "send_reply", "result": "rejected"}, [])[0] == "거절함"
+    assert B.result_parts({"action": "send_reply", "result": "refused", "message": "초안이 바뀌었어요"}, [])[1] == "b-err"
+
+
+def test_streamlit_home_today_and_rule_help():
+    pytest.importorskip("streamlit")
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_file(str(ROOT / "app" / "streamlit_app.py"), default_timeout=30)
+    at.run()
+    assert any("승인할 일이 없어요" in h.proto.body for h in at.get("html"))
+    next(b for b in at.button if b.label == "남은 메일 전부 도착").click().run()
+    assert not at.exception
+    bodies = [h.proto.body for h in at.get("html")]
+    assert any("지금 할 일" in b and "그 밖에 승인 대기 2건" in b for b in bodies)
+    assert any("조용히 넘긴 메일 6건" in b for b in bodies)
+    assert any(e.label.startswith("침묵 규칙 설명") for e in at.expander)
+    assert any('title="NO_CHANGE">변경 없음</span>' in b for b in bodies)   # 타임라인 규칙 배지는 한국어(코드는 title)
+    draft = [t for t in at.text_input if t.key == "tx-demo-e07-0-draft_path"]
+    assert draft and draft[0].disabled and draft[0].value == "/drafts/e07/reply.md"   # 초안 경로는 수정 칸에서 못 바꿈
+    assert any("~" in m.value and "\\~" in m.value for m in at.markdown)   # 실행 기록의 물결표는 취소선이 아님
