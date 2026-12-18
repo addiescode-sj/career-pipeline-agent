@@ -260,6 +260,30 @@ def args_line(a: dict) -> str:
     return " · ".join(f"{ARG_LABEL.get(k, k)}: {v}" for k, v in (a.get("args") or {}).items())
 
 
+RULE_LABEL = {"DUPLICATE": "중복", "CLOSED": "마감", "COOLDOWN": "쿨다운", "TIMELINE": "일정", "CAPACITY": "수용량",
+              "ROLE_MISMATCH": "직무 불일치", "INSUFFICIENT_EVIDENCE": "근거 부족", "USER_REJECTED": "거절함",
+              "NO_CHANGE": "변경 없음", "FIT": "핏", "STRATEGY_SHIFT": "전략 변경", "SCHEDULE_CONFLICT": "일정 충돌"}
+
+
+def action_rows(a: dict, meta: dict) -> list[tuple[str, str]]:
+    """승인 카드의 행동별 표(받는 사람·답장할 메일·첨부 / 일정·종류 / 공고·제출 파일). 인자에 없는 값은 지어내지 않는다."""
+    g = a.get("args") or {}
+    name = a.get("name")
+    if name == "send_reply":
+        return [("받는 사람", g.get("to", "")), ("답장할 메일", subject_of(meta) or "-"),
+                ("초안", g.get("draft_path", "")), ("첨부", "없음")]
+    if name == "add_calendar_event":
+        span = "~".join(x for x in (g.get("start", ""), g.get("end", "")) if x)
+        when = " ".join(x for x in (g.get("date", ""), span) if x) + (f" ~ {g['end_date']}" if g.get("end_date") else "")
+        rows = [("일정", f"{g.get('title', '')} · {when}".strip(" ·")), ("종류", g.get("kind", "")), ("회사", g.get("company", ""))]
+        if g.get("replaces_date"):
+            rows.append(("바꾸기 전", a.get("replaces") or f"{g['replaces_date']} 기존 일정"))
+        return [r for r in rows if r[1]]
+    if name == "submit_application":
+        return [("공고", g.get("job_path", "")), ("제출 파일", g.get("draft_dir", ""))]
+    return [(ARG_LABEL.get(k, k), str(v)) for k, v in g.items()]
+
+
 def event_id_of(row: dict) -> str:
     """판단 로그 줄의 event(inbox/<id>.md) → <id>"""
     return Path(row.get("event", "")).stem

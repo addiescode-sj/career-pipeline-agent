@@ -246,5 +246,7 @@ CHECKS = {"S1": _s1, "S2": _s2, "S3A": _s3a, "S3B": _s3b, "S4": _s4, "S5": _s5}
 
 def check(record: dict, expected: dict, out: Path) -> dict[str, Result]:
     """Score one recorded run. out is the folder that holds record.json and the step snapshots."""
+    if record["scenario"] not in CHECKS:    # long-run scenarios measure context growth, not the rubric
+        return {}
     rows = {r["id"]: r for r in record["steps"]}
     return CHECKS[record["scenario"]](rows, {s["id"]: s for s in expected["steps"]}, {i: out / "steps" / i for i in rows})

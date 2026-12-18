@@ -21,6 +21,8 @@ from agent.build import APPROVAL_TOOLS
 
 from . import dataset
 
+MAIN = "main"
+
 
 class Recorder(BaseCallbackHandler):
     """Ordered tool calls and approvals (subagents included), plus LLM usage."""
@@ -31,6 +33,8 @@ class Recorder(BaseCallbackHandler):
         self.trace: list[dict] = []
         self.llm_calls = 0
         self.tokens = 0
+        self.calls: list[dict] = []    # one {"agent", "input"} per model call, for context growth (CPA-89)
+        self._agents: dict[Any, str] = {}
         self.approved_bodies: list[str] = []    # draft texts as they were when the approval card was shown
 
     def on_tool_start(self, serialized, input_str, **kwargs) -> None:
@@ -39,12 +43,17 @@ class Recorder(BaseCallbackHandler):
 
     def on_chat_model_start(self, serialized, messages, **kwargs) -> None:
         self.llm_calls += 1
+        # deepagents tags each subagent's calls with its name; the main agent has none
+        self._agents[kwargs.get("run_id")] = (kwargs.get("metadata") or {}).get("lc_agent_name") or MAIN
 
     def on_llm_end(self, response, **kwargs) -> None:
+        agent = self._agents.pop(kwargs.get("run_id"), MAIN)
         for gens in response.generations:
             for g in gens:
                 usage = getattr(getattr(g, "message", None), "usage_metadata", None) or {}
                 self.tokens += usage.get("total_tokens", 0)
+                if usage:
+                    self.calls.append({"agent": agent, "input": usage.get("input_tokens", 0)})
 
     def decide(self, inner: replay.Decider, event_id: str, ws: Path) -> replay.Decider:
         def wrapped(approvals: list[dict]) -> dict[int, dict]:
@@ -92,7 +101,10 @@ def _run_step(sid: str, step: dict, ws: Path, out: Path, agent_factory, checkpoi
     row["sent"] = [{"to": r["to"], "body": r["body"]} for r in done if r["action"] == "send_reply"]
     row["approved_bodies"] = rec.approved_bodies
     row["drafts"] = session.read_drafts(eid, workspace=ws)
-    row.update(trace=rec.trace, llm_calls=rec.llm_calls, tokens=rec.tokens, seconds=round(time.monotonic() - t0, 1))
+    # logs/ is left out of the step snapshot, so keep the decision log size here (CPA-89)
+    row["log_lines"] = len(_jsonl(ws / "logs/decisions.jsonl"))
+    row.update(trace=rec.trace, llm_calls=rec.llm_calls, tokens=rec.tokens, calls=rec.calls,
+               seconds=round(time.monotonic() - t0, 1))
     return row
 
 
