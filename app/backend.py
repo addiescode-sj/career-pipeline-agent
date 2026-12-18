@@ -157,9 +157,14 @@ class LocalBackend:
         return self._traced(event_id, self.s.start_event(event_id, today=self.today, **self.kw))
 
     def undecided(self) -> list[str]:
-        """inbox 에 들어왔는데 판단 기록도 승인 대기도 없는 메일(판단이 중간에 멈춘 것)."""
-        done = {event_id_of(r) for r in self.decisions()} | {p["event_id"] for p in self.pending()}
-        return [e for e in self._events() if e not in done]
+        """inbox 에 들어왔는데 판단 기록도 승인 대기도 없는 메일(판단이 중간에 멈춘 것)
+        + 자동으로 더 보지 않는 DEFER("확인 필요": 다시 해도 안 되는 오류, 재검토 상한 소진, CPA-58)."""
+        from agent.replay import needs_attention
+
+        waiting = {p["event_id"] for p in self.pending()}
+        done = {event_id_of(r) for r in self.decisions()} | waiting
+        stuck = set(needs_attention(self.ws)) - waiting
+        return [e for e in self._events() if e not in done or e in stuck]
 
     def pending(self) -> list[dict]:
         out = self.s.list_pending(self.ws)

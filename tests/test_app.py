@@ -280,3 +280,14 @@ def test_streamlit_home_today_and_rule_help():
     draft = [t for t in at.text_input if t.key == "tx-demo-e07-0-draft_path"]
     assert draft and draft[0].disabled and draft[0].value == "/drafts/e07/reply.md"   # 초안 경로는 수정 칸에서 못 바꿈
     assert any("~" in m.value and "\\~" in m.value for m in at.markdown)   # 실행 기록의 물결표는 취소선이 아님
+
+
+def test_local_backend_lists_needs_attention_mail(local):
+    """자동으로 더 보지 않는 보류(needs_human, CPA-58)도 '다시 판단' 목록에 보이고, 다시 판단하면 빠진다."""
+    local.save("demo-e10")
+    local.s._log(local.ws, {"kind": "decision", "ts": "2026-12-14T10:00:00", "event": "inbox/demo-e10.md",
+                            "by": "gate", "decision": "DEFER", "rule": "INSUFFICIENT_EVIDENCE", "revisit_at": None,
+                            "needs_human": True})
+    assert local.undecided() == ["demo-e10"]
+    assert local.judge("demo-e10")["decision"]["decision"] == "SILENT"
+    assert local.undecided() == []

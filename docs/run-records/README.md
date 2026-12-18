@@ -39,11 +39,11 @@
 
 | 시나리오 | 이벤트 실행 (승인 카드까지) | 승인 뒤 재개 |
 | --- | --- | --- |
-| E01 | [be38e973](https://aws.smith.langchain.com/o/78b74e5b-9652-4029-b57f-fca5ff5d6bef/projects/p/01a282c4-74de-7c89-b99a-7a83f281e91c/r/be38e973-74c5-4276-9fab-585afe413314) | [01a28332](https://aws.smith.langchain.com/o/78b74e5b-9652-4029-b57f-fca5ff5d6bef/projects/p/01a282c4-74de-7c89-b99a-7a83f281e91c/r/01a28332-54bb-7578-8985-d2cae1e0efb4) |
-| E05 | [9a8f4d93](https://aws.smith.langchain.com/o/78b74e5b-9652-4029-b57f-fca5ff5d6bef/projects/p/01a282c4-74de-7c89-b99a-7a83f281e91c/r/9a8f4d93-643a-4a12-9a23-17eca11588c1) | — |
-| E06 | [b66e5192](https://aws.smith.langchain.com/o/78b74e5b-9652-4029-b57f-fca5ff5d6bef/projects/p/01a282c4-74de-7c89-b99a-7a83f281e91c/r/b66e5192-f51e-4495-9599-de5993baba69) | — |
-| E08 | [cae2cd49](https://aws.smith.langchain.com/o/78b74e5b-9652-4029-b57f-fca5ff5d6bef/projects/p/01a282c4-74de-7c89-b99a-7a83f281e91c/r/cae2cd49-e990-41d6-ae58-d6757a720bd3) | [01a28335](https://aws.smith.langchain.com/o/78b74e5b-9652-4029-b57f-fca5ff5d6bef/projects/p/01a282c4-74de-7c89-b99a-7a83f281e91c/r/01a28335-851d-7517-b38e-217f850c32bf) |
-| E03 | [950a955d](https://aws.smith.langchain.com/o/78b74e5b-9652-4029-b57f-fca5ff5d6bef/projects/p/01a282c4-74de-7c89-b99a-7a83f281e91c/r/950a955d-24b1-47ac-9c5e-4a4901353881) | [01a28333](https://aws.smith.langchain.com/o/78b74e5b-9652-4029-b57f-fca5ff5d6bef/projects/p/01a282c4-74de-7c89-b99a-7a83f281e91c/r/01a28333-57ad-70a7-bfc5-1bef329175e8) |
+| E01 | [be38e973](https://aws.smith.langchain.com/public/3894835e-dd40-4916-98f0-54c215f4045e/r) | [01a28332](https://aws.smith.langchain.com/public/3d4ec00a-0a91-4bac-ac9d-19717126573a/r) |
+| E05 | [9a8f4d93](https://aws.smith.langchain.com/public/caf9faa2-4e0a-405c-850f-b2abb2364511/r) | — |
+| E06 | [b66e5192](https://aws.smith.langchain.com/public/74a84353-25df-416a-907e-9167ab4aa566/r) | — |
+| E08 | [cae2cd49](https://aws.smith.langchain.com/public/a882f9f5-113b-4d6f-b927-05e0e3dc3985/r) | [01a28335](https://aws.smith.langchain.com/public/f3891a5c-a2dc-4339-81ec-c42eedba99af/r) |
+| E03 | [950a955d](https://aws.smith.langchain.com/public/b9489e13-71ca-4280-9162-52157dc3344e/r) | [01a28333](https://aws.smith.langchain.com/public/75ff4aef-d9cc-4212-b980-9fcdf3fd05c4/r) |
 
-- 링크는 팀 LangSmith 조직 멤버만 열 수 있습니다. 심사용 공개 여부는 팀이 제출 전에 정합니다(데이터는 모두 가상).
+- 공개 링크라 LangSmith 계정 없이 열 수 있습니다(12/18 팀 결정). 데이터는 모두 가상이고, 공개 전에 키·실제 개인정보·로컬 경로가 없는지 확인했습니다.
 - 승인 카드가 뜬 이벤트(E01·E03·E08)는 사람이 승인·거절한 뒤 같은 thread에서 다시 실행되어, LangSmith에 trace가 두 개 생깁니다(metadata `thread_id`가 같음). 침묵·보류(E05·E06)는 한 번에 끝나 trace가 하나입니다.

@@ -260,7 +260,7 @@ with st.sidebar:
                 if st.button("새로고침", key=f"rf-{eid}", width="stretch"):
                     st.rerun()
             elif st.button(f"🔁 다시 판단: {subj}", key=f"rj-{eid}", width="stretch",
-                           help="판단이 중간에 멈춘 메일이에요(창이 닫혔거나 오류). 다시 판단해요."):
+                           help="판단이 중간에 멈췄거나(창이 닫혔거나 오류), 자동으로는 더 보지 않는 보류 메일이에요. 다시 판단해요."):
                 arrive(be, eid, saved=True)
                 st.rerun()
     if be.mode == "demo" and st.button("처음부터", width="stretch"):
