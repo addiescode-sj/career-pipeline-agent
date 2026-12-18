@@ -158,7 +158,9 @@ def test_streamlit_demo_renders_and_flows():
     assert not at.exception
     assert any("승인 대기" in t.label and "3" in t.label for t in at.tabs)
     assert any("침묵 기록 (6)" in t.label for t in at.tabs)
-    next(b for b in at.button if b.label == "승인").click().run()
+    assert [b.label for b in at.button if b.label.endswith("승인하고 보내기")] == [
+        "2건 승인하고 보내기", "1건 승인하고 보내기", "1건 승인하고 보내기"]
+    next(b for b in at.button if b.label.endswith("승인하고 보내기")).click().run()
     assert not at.exception and any("승인 대기 (2)" in t.label for t in at.tabs)
 
 
@@ -201,6 +203,28 @@ def test_local_backend_writes_trace_while_waiting_and_after(local):
     assert "## Decision" in done and "ACT · FIT" in done
     assert (local.ws / "logs" / "runs" / "demo-e07.json").is_file()
     assert local.run_trace("demo-e99") is None
+
+
+def test_action_rows_show_recipient_and_schedule_without_inventing():
+    reply = {"name": "send_reply", "args": {"to": "a@b.example", "draft_path": "/drafts/e07/reply.md"}}
+    assert B.action_rows(reply, {"subject": "면접 안내"}) == [
+        ("받는 사람", "a@b.example"), ("답장할 메일", "면접 안내"), ("초안", "/drafts/e07/reply.md"), ("첨부", "없음")]
+    cal = {"name": "add_calendar_event", "args": {"date": "2026-12-18", "start": "14:00", "end": "15:00", "kind": "interview",
+                                                   "company": "core-works", "title": "코어웍스 1차 면접"}}
+    assert B.action_rows(cal, {})[0] == ("일정", "코어웍스 1차 면접 · 2026-12-18 14:00~15:00")
+
+
+def test_streamlit_silence_filter_and_revisit_badge():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT / "app" / "streamlit_app.py"), default_timeout=30).run()
+    next(b for b in at.button if b.label == "남은 메일 전부 도착").click().run()
+    assert not at.exception
+    pills = at.button_group(key="si-filter")
+    assert pills.value == "전체"
+    pills.set_value("CAPACITY").run()
+    assert not at.exception
+    assert any("12/21에 다시 봐요" in h.proto.body for h in at.get("html"))
 
 
 def test_streamlit_shows_trace_panel():
