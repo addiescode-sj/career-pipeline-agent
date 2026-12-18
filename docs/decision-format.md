@@ -36,6 +36,7 @@
 | `event` | 이벤트 경로 (`inbox/e07.md`) |
 | `thread_id` | 승인 재개에 쓰는 실행 id (백엔드 `logs/pending/`과 같은 값) |
 | `trace_id` | LangSmith trace(루트 run) id. 추적이 꺼져 있으면 null |
+| `prompt_version` | 이 판단에 쓴 프롬프트 버전(`agent.build.prompt_version()`, 8자리 해시, CPA-44). LangSmith run metadata에도 같은 값. 에이전트를 부르지 않은 `by: gate` 판정은 null |
 | `by` | `agent` 또는 `gate`(코드 규칙이 에이전트 호출 전에 끝낸 판정) |
 
 ```json
@@ -47,7 +48,7 @@
 | 필드 | 뜻 |
 | --- | --- |
 | `kind` | `"approval"` |
-| `ts`, `event`, `thread_id`, `trace_id` | 판단 줄과 같음 |
+| `ts`, `event`, `thread_id`, `trace_id`, `prompt_version` | 판단 줄과 같음 |
 | `action`, `args` | 실행하려던 도구와 인자(수정했다면 수정한 값) |
 | `choice` | approve · edit · reject (사람의 선택) |
 | `result` | executed · refused(승인했지만 실행 직전 재검증 실패) · rejected |

@@ -133,7 +133,9 @@ def main(argv: list[str] | None = None) -> int:
         r = run_one(d, out / d.name)
         rows.append(r)
         print(f"{d.name}: {r['error'] or (r['actual']['decision'], r['actual']['rule'])} ({r['seconds']}s)", flush=True)
-    text = summary(rows)
+    from .build import prompt_version
+
+    text = f"prompt_version: {prompt_version()}\n\n" + summary(rows)   # PR 설명에 붙이는 회귀 결과 (CPA-44)
     (out / "summary.md").write_text(text, encoding="utf-8")
     print(text)
     print(f"결과: {out}")

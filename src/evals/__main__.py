@@ -68,14 +68,14 @@ def main(argv: list[str] | None = None) -> int:
 
             from . import experiment
 
-            from agent.build import DEFAULT_MODEL
+            from agent.build import DEFAULT_MODEL, prompt_version
             from .judge import DEFAULT_MODEL as JUDGE_MODEL
 
             client = Client()
             ds = experiment.sync(client)
             data = list(client.list_examples(dataset_id=ds.id, example_ids=[experiment.example_id(s) for s in ids]))
             name = experiment.run(client, data, root, judge, repeats=a.k, metadata={
-                "commit": _commit(), "AGENT_MODEL": os.environ.get("AGENT_MODEL") or DEFAULT_MODEL,
+                "commit": _commit(), "prompt_version": prompt_version(), "AGENT_MODEL": os.environ.get("AGENT_MODEL") or DEFAULT_MODEL,
                 "LLM_JUDGE_MODEL": (os.environ.get("LLM_JUDGE_MODEL") or JUDGE_MODEL) if judge else "없음"})
             client.flush()
             print(f"LangSmith 실험: {name}, 사람 리뷰 큐에 추가: {experiment.queue_reviews(client, root)}건")
