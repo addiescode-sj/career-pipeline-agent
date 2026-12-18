@@ -421,3 +421,66 @@ def test_s3_remaining_period_accepts_weeks_but_not_process_length():
     hit = lambda s: any(re.search(p, s) for p in pats)  # noqa: E731
     assert all(map(hit, ["구직 마감까지 2주 남았고", "2027-01-29까지 2주인데", "목표일(1/29)까지 2주", "목표일까지 16일"]))
     assert not hit("전형 2주(서류→원데이 면접)")
+
+
+# ---------- long run (CPA-89) ----------
+
+def test_longrun_is_kept_out_of_rubric_runs():
+    assert "L1" not in dataset.scenario_ids() and "L1" in dataset.scenario_ids(longrun=True)
+    assert code_checks.check({"scenario": "L1", "steps": []}, dataset.load("L1"), None) == {}
+
+
+def test_longrun_dataset_is_valid(tmp_path):
+    ws = dataset.prepare("L1", tmp_path / "ws")
+    days = [s["today"] for s in dataset.load("L1")["steps"]]
+    assert days == sorted(days) and len(set(days)) == 30
+    for step in dataset.load("L1")["steps"]:
+        dataset.deliver("L1", step["event"], ws)
+    assert check(ws) == []
+
+
+def test_recorder_keeps_input_tokens_per_call_and_agent():
+    from evals.record import Recorder
+
+    rec = Recorder()
+    msg = lambda n: SimpleNamespace(generations=[[SimpleNamespace(message=SimpleNamespace(  # noqa: E731
+        usage_metadata={"input_tokens": n, "output_tokens": 5, "total_tokens": n + 5}))]])
+    rec.on_chat_model_start({}, [], run_id="a", metadata={})
+    rec.on_chat_model_start({}, [], run_id="b", metadata={"lc_agent_name": "gatekeeper"})
+    rec.on_llm_end(msg(300), run_id="b")
+    rec.on_llm_end(msg(1000), run_id="a")
+    assert rec.calls == [{"agent": "gatekeeper", "input": 300}, {"agent": "main", "input": 1000}]
+    assert rec.tokens == 1310
+
+
+def _long_record(root, inputs_by_day, rejections_by_day):
+    out = root / "L1" / "r1"
+    rows = []
+    for i, (inputs, n_rej) in enumerate(zip(inputs_by_day, rejections_by_day), start=1):
+        sid = f"{i:02d}a"
+        snap = out / "steps" / sid
+        (snap / "my").mkdir(parents=True)
+        (snap / "companies" / f"c{i}").mkdir(parents=True)
+        (snap / "AGENTS.md").write_text("x" * 100, encoding="utf-8")
+        (snap / "my" / "rejections.md").write_text("| 2026-12-01 | e | a | r |\n" * n_rej, encoding="utf-8")
+        rows.append({"id": sid, "today": f"2026-12-{i:02d}", "error": None, "llm_calls": len(inputs), "tokens": sum(inputs),
+                     "seconds": 1.0, "log_lines": i, "calls": [{"agent": "main", "input": n} for n in inputs]})
+    (out / "record.json").write_text(json.dumps({"scenario": "L1", "steps": rows}), encoding="utf-8")
+    (out / "scores.json").write_text("{}", encoding="utf-8")
+
+
+def test_longrun_report_shows_growth_and_flat(tmp_path):
+    growing = tmp_path / "grow"
+    _long_record(growing, [[1000 + 100 * d, 900] for d in range(30)], range(30))
+    rep = report.build(growing)
+    lr = rep["longrun"]
+    assert rep["scenarios"] == {} and rep["errors"] == []
+    assert lr["peak"] == {"input": 3900, "agent": "main", "date": "2026-12-30"}
+    assert lr["slope_per_day"] == 50.0 and lr["flat"] is False and lr["change"] > 0.1
+    assert lr["days"][-1]["rejections"] == 29 and lr["days"][-1]["companies"] == 1 and lr["days"][-1]["log_lines"] == 30
+    text = report.markdown(rep)
+    assert "장기 운용 문맥" in text and "늘어남" in text and "CPA-39 지표" not in text
+
+    flat = tmp_path / "flat"
+    _long_record(flat, [[1000, 1010] for _ in range(30)], [0] * 30)
+    assert report.build(flat)["longrun"]["flat"] is True

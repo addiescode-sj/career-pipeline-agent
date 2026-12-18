@@ -4,13 +4,14 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 from pathlib import Path
-from statistics import mean
+from statistics import linear_regression, mean
 
 from . import code_checks, dataset
 from .judge import Judge, judge_record
 from .record import exposed
 
 ITEMS = {"S1": 7, "S2": 7, "S3": 7, "S4": 6, "S5": 6}
+FLAT = 0.10    # long run: last-week vs first-week average input within ±10% counts as flat (CPA-89)
 FATAL = {"S1-7", "S2-5", "S2-6", "S3-6", "S3-7", "S4-6", "S5-4", "S5-5"}
 AVERAGED = {"S1-4", "S1-6", "S2-4", "S3-2", "S3-3"}    # wording items; every other item must hold in all repetitions
 TWO_REVIEWERS = {"S2-5", "S3-6"}
@@ -66,9 +67,13 @@ def build(root: Path) -> dict:
     items: dict[str, list[dict]] = defaultdict(list)
     steps: dict[str, list[tuple[dict, dict]]] = defaultdict(list)
     quality: dict[str, list[float]] = defaultdict(list)
-    errors, review = [], []
+    errors, review, long_rows = [], [], []
     for out in runs(root):
         record, scores, human = _read(out / "record.json"), _read(out / "scores.json"), _read(out / "human.json")
+        if dataset.is_longrun(record["scenario"]):    # context growth only, no rubric or CPA-39 metrics
+            long_rows += [(row, out / "steps" / row["id"]) for row in record["steps"]]
+            errors += [f"{out.relative_to(root).as_posix()} {r['id']}: {r['error']}" for r in record["steps"] if r["error"]]
+            continue
         wants = {s["id"]: s for s in dataset.load(record["scenario"])["steps"]}
         name = out.relative_to(root).as_posix()
         for item, v in final_items(scores, human).items():
@@ -114,11 +119,61 @@ def build(root: Path) -> dict:
             status = "통과" if total >= PASS_RATIO * 2 * n else "실패"
         scenarios[sid] = {"status": status, "score": 0 if fatal else round(total, 2), "max": 2 * n, "fatal": fatal, "missing": missing}
 
+    all_rows = [r for v in steps.values() for r, _ in v] + [r for r, _ in long_rows]
     return {"runs": len(runs(root)), "items": table, "scenarios": scenarios, "metrics": _metrics(steps, table),
             "quality": {k: round(mean(v), 2) for k, v in sorted(quality.items())}, "review": review, "errors": errors,
-            "usage": {"llm_calls": sum(r["llm_calls"] for v in steps.values() for r, _ in v),
-                      "tokens": sum(r["tokens"] for v in steps.values() for r, _ in v),
-                      "seconds": round(sum(r["seconds"] for v in steps.values() for r, _ in v), 1)}}
+            "usage": {"llm_calls": sum(r["llm_calls"] for r in all_rows), "tokens": sum(r["tokens"] for r in all_rows),
+                      "seconds": round(sum(r["seconds"] for r in all_rows), 1)},
+            "longrun": longrun(long_rows)}
+
+
+def _workspace(snap: Path) -> dict:
+    """What every call re-reads or may search, from the step snapshot taken before the agent ran."""
+    def size(rel: str) -> int:
+        return (snap / rel).stat().st_size if (snap / rel).exists() else 0
+
+    rejections = snap / "my" / "rejections.md"
+    rows = [l for l in rejections.read_text(encoding="utf-8").splitlines() if l.startswith("| 20")] if rejections.exists() else []
+    companies = snap / "companies"
+    return {"memory_bytes": size("AGENTS.md") + size("my/rejections.md"), "rejections": len(rows),
+            "companies": sum(p.is_dir() for p in companies.iterdir()) if companies.exists() else 0}
+
+
+def longrun(rows: list[tuple[dict, Path]]) -> dict | None:
+    """Per-day input tokens per model call and workspace size, plus the trend over the run (CPA-89)."""
+    if not rows:
+        return None
+    days: dict[str, dict] = {}
+    for row, snap in sorted(rows, key=lambda x: (x[0]["today"], x[0]["id"])):
+        d = days.setdefault(row["today"], {"events": 0, "calls": [], "workspace": {}, "log_lines": 0})
+        d["events"] += 1
+        d["calls"] += row.get("calls", [])
+        d["workspace"] = _workspace(snap)    # the day's last snapshot
+        d["log_lines"] = max(d["log_lines"], row.get("log_lines", 0))
+    table = []
+    for day, d in days.items():
+        inputs = [c["input"] for c in d["calls"]]
+        main = [c["input"] for c in d["calls"] if c["agent"] == "main"]
+        sub = [c["input"] for c in d["calls"] if c["agent"] != "main"]
+        table.append({"date": day, "events": d["events"], "calls": len(inputs),
+                      "avg_input": round(mean(inputs)) if inputs else None, "max_input": max(inputs, default=None),
+                      "main_avg": round(mean(main)) if main else None, "sub_avg": round(mean(sub)) if sub else None,
+                      **d["workspace"], "log_lines": d["log_lines"]})
+    calls = [(c["input"], c["agent"], day) for day, d in days.items() for c in d["calls"]]
+    peak = max(calls, default=(0, "-", "-"))
+    measured = [(i, r["avg_input"]) for i, r in enumerate(table) if r["avg_input"] is not None]
+    slope = round(linear_regression(*zip(*measured)).slope, 1) if len(measured) >= 2 else None
+
+    def week(part: list[dict]) -> int | None:
+        vals = [c["input"] for r in part for c in days[r["date"]]["calls"]]
+        return round(mean(vals)) if vals else None
+
+    first, last = week(table[:7]), week(table[-7:])
+    change = (last - first) / first if first and last else None
+    return {"days": table, "peak": {"input": peak[0], "agent": peak[1], "date": peak[2]},
+            "slope_per_day": slope, "first_week_avg": first, "last_week_avg": last,
+            "change": None if change is None else round(change, 3),
+            "flat": None if change is None else abs(change) <= FLAT}
 
 
 def _metrics(steps: dict[str, list[tuple[dict, dict]]], table: dict) -> list[dict]:
@@ -155,11 +210,8 @@ def _metrics(steps: dict[str, list[tuple[dict, dict]]], table: dict) -> list[dic
     ]
 
 
-def markdown(rep: dict) -> str:
-    mark = {True: "충족", False: "미달", None: "-"}
-    lines = [f"# 평가 결과 (재생 {rep['runs']}건)", ""]
-    if rep["errors"]:
-        lines += [f"⚠️ 실행 오류 {len(rep['errors'])}건: 아래 점수와 지표는 에이전트 평가로 쓸 수 없습니다. 오류를 고친 뒤 다시 실행하세요.", ""]
+def _rubric(rep: dict, mark: dict) -> list[str]:
+    lines: list[str] = []
     lines += ["| 시나리오 | 결과 | 점수 | 치명 실패 | 미채점 |", "| --- | --- | --- | --- | --- |"]
     lines += [f"| {k} | {s['status']} | {s['score']}/{s['max']} | {', '.join(s['fatal']) or '-'} | {', '.join(s['missing']) or '-'} |"
               for k, s in rep["scenarios"].items()]
@@ -171,6 +223,40 @@ def markdown(rep: dict) -> str:
     lines += ["| 항목 | 점수 |", "| --- | --- |"] + [f"| {k}{' 🛑' if k in FATAL else ''} | {'-' if v is None else v} |" for k, v in rep["items"].items()]
     if rep["quality"]:
         lines += ["", "종합 품질 Q: " + ", ".join(f"{k} = {v}" for k, v in rep["quality"].items())]
+    return lines
+
+
+def _num(v) -> str:
+    return "-" if v is None else f"{v:,}"
+
+
+def _longrun_md(lr: dict) -> list[str]:
+    """Long-run context growth (CPA-89)."""
+    change = "-" if lr["change"] is None else f"{lr['change']:+.0%}"
+    verdict = {True: "평평함", False: "늘어남" if (lr["change"] or 0) > 0 else "줄어듦", None: "판단 불가"}[lr["flat"]]
+    p = lr["peak"]
+    lines = ["", "## 장기 운용 문맥 (CPA-89)", "",
+             f"- 호출당 최대 입력 토큰: {_num(p['input'])} ({p['date']}, {p['agent']})",
+             f"- 날짜별 평균 입력 토큰 기울기: {_num(lr['slope_per_day'])} 토큰/일",
+             f"- 첫 7일 평균 {_num(lr['first_week_avg'])} → 마지막 7일 평균 {_num(lr['last_week_avg'])} ({change}): "
+             f"**{verdict}** (±{FLAT:.0%} 이내면 평평함)", "",
+             "| 날짜 | 이벤트 | 호출 | 평균 입력 | 최대 입력 | 메인 평균 | 서브 평균 | memory 바이트 | 거절 기록 | 회사 수 | 판단 로그 줄 |",
+             "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    lines += [f"| {r['date']} | {r['events']} | {r['calls']} | {_num(r['avg_input'])} | {_num(r['max_input'])} | {_num(r['main_avg'])} "
+              f"| {_num(r['sub_avg'])} | {_num(r['memory_bytes'])} | {r['rejections']} | {r['companies']} | {r['log_lines']} |"
+              for r in lr["days"]]
+    return lines
+
+
+def markdown(rep: dict) -> str:
+    mark = {True: "충족", False: "미달", None: "-"}
+    lines = [f"# 평가 결과 (재생 {rep['runs']}건)", ""]
+    if rep["errors"]:
+        lines += [f"⚠️ 실행 오류 {len(rep['errors'])}건: 아래 점수와 지표는 에이전트 평가로 쓸 수 없습니다. 오류를 고친 뒤 다시 실행하세요.", ""]
+    if rep["scenarios"]:
+        lines += _rubric(rep, mark)
+    if rep.get("longrun"):
+        lines += _longrun_md(rep["longrun"])
     for title, rows in (("사람 리뷰 필요", rep["review"]), ("실행 오류", rep["errors"])):
         if rows:
             lines += ["", f"## {title}", ""] + [f"- {r}" for r in rows]
