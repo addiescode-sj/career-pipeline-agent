@@ -194,17 +194,24 @@ def check_duplicate(event_path: str, *, workspace=None) -> GateResult:
     return _gr(False, "DUPLICATE", "처음 보는 원문", [r])
 
 
-def check_cooldown(company: str, today: str, *, workspace=None) -> GateResult:
+def check_cooldown(company: str, today: str, *, job_id: str = "", deadline: str | date | None = None,
+                   process_weeks: int | None = None, company_type: str | None = None, workspace=None) -> GateResult:
     """같은 회사 불합격 후 재지원 제한 기간 안인지 확인한다. 기간은 company.md의 cooldown_months,
     없으면 skills/cooldown-rules 표(회사 행, 없으면 (기본값) 행), 그것도 없으면 6개월.
 
     기준일은 companies/<slug>/applications/*.md 중 result: rejected 인 것의 updated. company 는 slug 또는 표시 이름.
+
+    공고 정보(job_id='<slug>/<job-id>' 또는 새 공고의 deadline·process_weeks·company_type)를 주면, 막힐 때
+    "구직 기간 중 풀리는지"도 본다(CPA-79, 팀 결정 4번): 해제일 ≤ 접수 마감(없으면 상시)이고
+    예상 종료일 = max(해제일, 접수 마감) + 전형 기간 ≤ 구직 마감일이면 사유에 "재검토 <해제일>, 예상 종료 <날짜>"를 붙인다.
+    여전히 blocked=True 이고, 메인이 이 사유를 보고 DEFER(revisit_at = 해제일)로 옮긴다.
     """
     try:
         t = wsf.parse_date(today)
         if not (company or "").strip():
             raise ValueError("company 가 비어 있음")
         c = find_company(company, workspace)
+        job = _cooldown_job(job_id, deadline, process_weeks, company_type, c, workspace)
     except _INPUT_ERRORS as e:
         return _invalid("COOLDOWN", e)
     if c is None:
@@ -216,9 +223,35 @@ def check_cooldown(company: str, today: str, *, workspace=None) -> GateResult:
             continue
         until = add_months(a.updated, months)
         if t < until:
-            return _gr(True, "COOLDOWN", f"{a.updated} 불합격, {until}까지 재지원 제한({months}개월)",
-                       [company_rel(c, "applications", f"{jid}.md")] + ev)
+            reason = f"{a.updated} 불합격, {until}까지 재지원 제한({months}개월)"
+            extra: list[str] = []
+            if job is not None:
+                apply_deadline, weeks, ctype, src = job
+                goal = load_goal(wsf.root(workspace))
+                weeks, used_skill = expected_weeks(weeks, ctype, workspace)
+                end = max(until, apply_deadline or until) + timedelta(weeks=weeks)
+                if (apply_deadline is None or until <= apply_deadline) and end <= goal.job_search_deadline:
+                    reason += f", 재검토 {until}, 예상 종료 {end}(전형 {weeks}주, 구직 마감 {goal.job_search_deadline} 안)"
+                    extra = src + ["my/goal.md"] + (["skills/hiring-timeline/SKILL.md"] if used_skill else [])
+            return _gr(True, "COOLDOWN", reason, [company_rel(c, "applications", f"{jid}.md")] + ev + extra)
     return _gr(False, "COOLDOWN", f"{c.company.name} 재지원 제한 없음({months}개월 기준)", ev)
+
+
+def _cooldown_job(job_id, deadline, process_weeks, company_type, c, workspace=None):
+    """check_cooldown 의 공고 정보 → (접수 마감 | None, 전형 주 | None, 회사 유형, 근거 경로) 또는 None(공고 정보 없음)."""
+    if (job_id or "").strip():
+        slug, jid = job_ref(job_id)
+        folder = c if c is not None and c.slug == slug else load_companies(wsf.root(workspace)).get(slug)
+        if folder is None or jid not in folder.jobs:
+            raise FileNotFoundError(f"공고 파일 없음: companies/{slug}/jobs/{jid}.md")
+        j = folder.jobs[jid]
+        return j.deadline, j.process_weeks, folder.company.type, [company_rel(folder, "jobs", f"{jid}.md")]
+    if deadline in (None, "") and process_weeks is None and company_type in (None, ""):
+        return None
+    if process_weeks is not None and (not isinstance(process_weeks, int) or process_weeks < 0):
+        raise ValueError(f"process_weeks 는 0 이상 정수: {process_weeks!r}")
+    ctype = company_type if company_type not in (None, "", "unknown") else (c.company.type if c is not None else "unknown")
+    return (wsf.parse_date(deadline) if deadline not in (None, "") else None), process_weeks, ctype, []
 
 
 def check_timeline(job_id: str, today: str, *, deadline: str | date | None = None, process_weeks: int | None = None,
