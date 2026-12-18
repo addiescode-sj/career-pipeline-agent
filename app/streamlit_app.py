@@ -76,9 +76,19 @@ def esc(v) -> str:
     return html.escape(str(v or ""))
 
 
+_ATTENTION: set[str] | None = None   # 스크립트가 다시 돌 때마다 처음부터 계산(판단 로그를 배지마다 다시 읽지 않게)
+
+
+def attention_ids() -> set[str]:
+    global _ATTENTION
+    if _ATTENTION is None:
+        _ATTENTION = {a["event_id"] for a in backend().attention()}
+    return _ATTENTION
+
+
 def badge_html(row: dict) -> str:
     """판단 배지. 재생이 남긴 처리 실패(badge_of 가 ⚠️ 로 표시)는 빨간 배지."""
-    text = badge_of(row, BADGE)
+    text = badge_of(row, BADGE, attention_ids())
     if text.startswith("⚠️"):
         return f'<span class="pp-badge b-err">{esc(text.removeprefix("⚠️").strip())}</span>'
     return f'<span class="pp-badge {BADGE_CLASS.get(row.get("decision"), "b-silent")}">{esc(text)}</span>'
@@ -252,6 +262,22 @@ with st.sidebar:
             st.rerun()
     else:
         st.caption("데모 메일을 모두 받았어요.")
+    if be.mode != "demo" and be.attention():
+        st.divider()
+        st.markdown("### 확인 필요")
+        st.caption("자동으로는 더 보지 않는 메일이에요. 원인을 보고, 고친 뒤 다시 판단해 주세요.")
+        for a in be.attention():
+            eid = a["event_id"]
+            subj = subject_of(be.meta(eid)) or eid
+            with st.container(border=True):
+                st.markdown(f"**{subj}**")
+                st.caption(f'{a["cause"]} · {a["reason"]}' if a["reason"] else a["cause"])
+                if judging(eid):
+                    st.caption("⏳ 판단 중")
+                elif st.button("다시 판단", key=f"ra-{eid}", width="stretch",
+                               help="원인을 고치지 않았으면 같은 오류가 날 수 있어요."):
+                    arrive(be, eid, saved=True)
+                    st.rerun()
     if be.mode != "demo":
         for eid in be.undecided():
             subj = subject_of(be.meta(eid)) or eid
@@ -260,7 +286,7 @@ with st.sidebar:
                 if st.button("새로고침", key=f"rf-{eid}", width="stretch"):
                     st.rerun()
             elif st.button(f"🔁 다시 판단: {subj}", key=f"rj-{eid}", width="stretch",
-                           help="판단이 중간에 멈췄거나(창이 닫혔거나 오류), 자동으로는 더 보지 않는 보류 메일이에요. 다시 판단해요."):
+                           help="판단이 중간에 멈춘 메일이에요(창이 닫혔거나 오류). 다시 판단해요."):
                 arrive(be, eid, saved=True)
                 st.rerun()
     if be.mode == "demo" and st.button("처음부터", width="stretch"):

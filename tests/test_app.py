@@ -288,6 +288,17 @@ def test_local_backend_lists_needs_attention_mail(local):
     local.s._log(local.ws, {"kind": "decision", "ts": "2026-12-14T10:00:00", "event": "inbox/demo-e10.md",
                             "by": "gate", "decision": "DEFER", "rule": "INSUFFICIENT_EVIDENCE", "revisit_at": None,
                             "needs_human": True})
-    assert local.undecided() == ["demo-e10"]
+    assert local.undecided() == []   # 멈춘 메일과 '확인 필요'는 따로 보여 준다
+    att = local.attention()
+    assert [a["event_id"] for a in att] == ["demo-e10"] and att[0]["cause"] == "다시 해도 안 되는 오류"
+    row = local.decisions("decision")[-1]
+    assert B.badge_of(row, {"DEFER": "보류"}) == "⚠️ 확인 필요"   # '내일 다시 시도'가 아님
     assert local.judge("demo-e10")["decision"]["decision"] == "SILENT"
-    assert local.undecided() == []
+    assert local.attention() == [] and local.undecided() == []
+
+
+def test_badge_attention_for_exhausted_revisits():
+    row = {"kind": "decision", "event": "inbox/x.md", "decision": "DEFER", "rule": "INSUFFICIENT_EVIDENCE", "by": "gate"}
+    assert B.badge_of(row, {"DEFER": "보류"}).startswith("⚠️ 처리 실패")
+    assert B.badge_of(row, {"DEFER": "보류"}, {"x"}) == "⚠️ 확인 필요"
+    assert B.DemoBackend().attention() == []

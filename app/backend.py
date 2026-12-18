@@ -50,6 +50,9 @@ class DemoBackend:
     def mails_left(self) -> list[dict]:
         return [m for m in DEMO_MAILS if m["id"] not in self.events]
 
+    def attention(self) -> list[dict]:
+        return []   # 데모 판단은 미리 정해져 있어 '확인 필요'가 생기지 않는다
+
     def meta(self, event_id: str) -> dict:
         return self.events.get(event_id, {}).get("meta", {})
 
@@ -157,14 +160,25 @@ class LocalBackend:
         return self._traced(event_id, self.s.start_event(event_id, today=self.today, **self.kw))
 
     def undecided(self) -> list[str]:
-        """inbox 에 들어왔는데 판단 기록도 승인 대기도 없는 메일(판단이 중간에 멈춘 것)
-        + 자동으로 더 보지 않는 DEFER("확인 필요": 다시 해도 안 되는 오류, 재검토 상한 소진, CPA-58)."""
+        """inbox 에 들어왔는데 판단 기록도 승인 대기도 없는 메일(판단이 중간에 멈춘 것). '확인 필요'는 attention()."""
+        done = {event_id_of(r) for r in self.decisions()} | {p["event_id"] for p in self.pending()}
+        return [e for e in self._events() if e not in done]
+
+    def attention(self) -> list[dict]:
+        """자동으로 더 보지 않는 DEFER("확인 필요", CPA-58): 다시 해도 안 되는 오류(needs_human) 또는 재검토 상한 소진.
+        [{"event_id", "cause", "reason"}]. 다시 판단해도 같은 오류가 날 수 있어 멈춘 메일과 따로 보여 준다."""
         from agent.replay import needs_attention
 
         waiting = {p["event_id"] for p in self.pending()}
-        done = {event_id_of(r) for r in self.decisions()} | waiting
-        stuck = set(needs_attention(self.ws)) - waiting
-        return [e for e in self._events() if e not in done or e in stuck]
+        last = {event_id_of(r): r for r in self.decisions("decision")}
+        out = []
+        for eid in needs_attention(self.ws):
+            if eid in waiting:
+                continue
+            row = last.get(eid, {})
+            cause = "다시 해도 안 되는 오류" if row.get("needs_human") else "다시 보기 횟수를 다 씀"
+            out.append({"event_id": eid, "cause": cause, "reason": reason_of(row)})
+        return out
 
     def pending(self) -> list[dict]:
         out = self.s.list_pending(self.ws)
@@ -253,8 +267,11 @@ def replaced_text(workspace: Path, args: dict) -> str:
     return ""
 
 
-def badge_of(row: dict, badges: dict[str, str]) -> str:
-    """처리 실패(재생이 남긴 by=gate, INSUFFICIENT_EVIDENCE DEFER)는 보통 보류와 구분해 보여 준다."""
+def badge_of(row: dict, badges: dict[str, str], attention: frozenset[str] | set[str] = frozenset()) -> str:
+    """처리 실패(재생이 남긴 by=gate, INSUFFICIENT_EVIDENCE DEFER)는 보통 보류와 구분해 보여 준다.
+    '확인 필요'(needs_human 이거나 재검토 상한 소진, attention 에 든 이벤트)는 다시 볼 날짜가 없어 따로 표시한다."""
+    if row.get("decision") == "DEFER" and (row.get("needs_human") or event_id_of(row) in attention):
+        return "⚠️ 확인 필요"
     if row.get("by") == "gate" and row.get("rule") == "INSUFFICIENT_EVIDENCE":
         return "⚠️ 처리 실패, 내일 다시 시도"
     return badges.get(row.get("decision"), row.get("decision") or "")
