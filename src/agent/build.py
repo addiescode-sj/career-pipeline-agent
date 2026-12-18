@@ -92,7 +92,9 @@ def build_agent(
     - model: 생략하면 환경 변수 AGENT_MODEL("provider:model"), 없으면 DEFAULT_MODEL
     - tools / subagents: 생략하면 agent.tools.TOOLS, agent.subagents.build_subagents(workspace) (CPA-47의 서브에이전트 5개, CPA-54)
     - workspace: 에이전트가 읽고 쓰는 폴더. 경로는 이 폴더 기준 "/companies/<slug>/jobs/..." 형태로 보인다 (workspace/README.md)
-    - checkpointer: 승인 재개에 필요. 생략하면 메모리 체크포인터
+    - checkpointer: 승인 재개에 필요. 생략하면 MemorySaver(테스트·한 프로세스 안 실험용, 재시작하면 승인 대기를 잃음).
+      앱·재생(agent.session)은 영속 checkpointer session.sqlite_checkpointer(logs/checkpoints.sqlite)를 넘긴다.
+      끝난 thread는 session.prune_checkpoints가 지운다 (CPA-91)
     - response_format: 최종 판단 형식. 보통 rules.schemas.Decision. pydantic 클래스를 넘기면 Claude 모델일 때
       ProviderStrategy(네이티브 구조화 출력)로 감싼다. Opus·Sonnet 5.5는 ToolStrategy의 강제 tool_choice를
       400으로 거부하기 때문이다(CPA-45에서 확인, subagents.common.structured와 같은 규칙). 이미 strategy면 그대로 쓴다
@@ -137,5 +139,5 @@ def build_agent(
         skills=["/skills/"],
         interrupt_on=interrupt_on or None,
         response_format=response_format,
-        checkpointer=checkpointer if checkpointer is not None else MemorySaver(),
+        checkpointer=checkpointer if checkpointer is not None else MemorySaver(),   # test-only default
     )
