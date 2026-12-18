@@ -24,7 +24,7 @@ workspace/
     resume.md                            이력서 사실 정보 (profile-builder 출력, CPA-45)
     essays.md                            자기소개서 문항별 원문 (profile-builder 출력, writer만 읽음)
     preferences.md                       선호 조건 (자유 형식)
-    rejections.md                        거절 기록 (replay 코드가 추가, memory로 로드)
+    rejections.md                        거절 기록 (replay 코드가 추가. 세션이 이벤트 회사의 행만 첫 메시지에 넣음, CPA-90)
   companies/<company-slug>/
     company.md                           회사 정보 (Company)
     jobs/<job-id>.md                     공고, 본문은 JD 원문 (Job)

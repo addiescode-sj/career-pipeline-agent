@@ -7,7 +7,7 @@ create_deep_agent에 파일시스템 백엔드, 메모리(AGENTS.md), 스킬, �
 안전장치 (CPA-30, plans/CPA-30.md):
 - 메인의 파일 쓰기는 /drafts/** 만 허용. outbox·calendar·rejections 같은 상태 파일은 executor만 쓴다
 - deepagents가 자동으로 붙이는 general-purpose 서브에이전트는 메인 도구를 물려받으므로, 도구 없는 같은 이름 spec으로 막는다
-- 거절 기록(/my/rejections.md)을 AGENTS.md와 함께 memory로 매번 읽는다
+- memory는 AGENTS.md뿐이다. 거절 기록(/my/rejections.md)은 매번 싣지 않고, 세션이 이벤트 회사의 행만 첫 메시지에 넣는다 (CPA-90)
 - PipelineGuard(CPA-7): gatekeeper 차단·보류 뒤의 위임과, 이미 거절된 외부 행동 제안을 코드가 막는다 (agent/guard.py)
 
 플래닝 (CPA-64, plans/CPA-64.md): deepagents 0.7부터 TodoListMiddleware가 opt-in이라 직접 붙인다.
@@ -38,7 +38,7 @@ APPROVAL_TOOLS = ("send_reply", "add_calendar_event", "submit_application", "pro
 
 DEFAULT_MODEL = "anthropic:claude-sonnet-5-5"
 
-MEMORY = ["/AGENTS.md", "/my/rejections.md"]
+MEMORY = ["/AGENTS.md"]
 
 
 def prompt_version() -> str:
