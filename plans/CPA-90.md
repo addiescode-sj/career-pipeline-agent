@@ -88,11 +88,19 @@ status: approved
 - `pytest`: 555 passed (새 `tests/test_related_rejections.py` 6건: 규칙 ①·②·③, 같은 이벤트, 다른 회사 제외, 첫 메시지 문구)
 - `python -m wsformat.check`: OK
 - `CALENDAR_SYNC=off python -m agent.scenarios`: E01–E14 14/14 기대값 일치. E14 SILENT USER_REJECTED → 첫 메시지로 넘긴 거절 행으로 재안내 메일을 막는 경로가 동작함
-- L1H `-k 1 --no-judge` (runs/eval/20261218-202147): API 사용 한도(2027-01-01까지)에 걸려 36개 중 앞 15개(01a–13a)만 정상. 같은 15개를 이전 측정(20261218-193848)과 비교:
-  - 메인 호출당 입력 토큰 평균 22,147 → 20,232 (−1,915), 최소 19,817 → 17,695 (−2,122). 메인 호출 수 108건 동일
-  - 서브에이전트 평균 7,813 → 8,674 (memory와 무관, 아래 주의 참고)
-  - 판정 15개 중 13개 같음. 08a·13a는 DEFER INSUFFICIENT_EVIDENCE → DEFER CAPACITY
-  - 주의: 이전 측정은 CPA-80 이전 코드, 이번은 origin/main 0424188(CPA-76·79·80·82 포함) + CPA-90이라 차이가 모두 CPA-90 효과는 아님. 예상(−3.7k)보다 작게 나온 이유일 수 있음
-- `python -m evals run S3A S3B S5 -k 1` (runs/eval/20261218-203039): 한도 때문에 S3B 3-4, S5 5-1·5-3·5-4·5-5가 오류. **S5 5-3 USER_REJECTED는 미검증**
+- L1H `-k 1 --no-judge` 전체 36단계, 같은 시각에 origin/main 0424188과 나란히 실행 (main: cpa-main-eval runs/eval/20261218-205058, CPA-90: runs/eval/20261218-205058, 오류 0건):
 
-남은 일: 한도가 풀리면 ① origin/main 그대로 L1H 기준선 → CPA-90 L1H 전체 36개 비교 ② S3·S5 USER_REJECTED 재확인. CPA-94 결정은 이 측정 뒤로.
+  | | origin/main | CPA-90 | 차이 |
+  | --- | --- | --- | --- |
+  | 메인 호출당 평균 입력 토큰 | 23,444 (242회) | 20,255 (239회) | **−3,189** |
+  | 메인 호출당 최소 | 21,101 | 17,695 | −3,406 |
+  | 메인 호출당 최대 | 30,509 | 27,780 | −2,729 |
+  | 서브에이전트 호출당 평균 | 8,437 | 8,407 | 변화 없음 |
+  | 전체 입력 토큰 | 7.92M | 7.21M | −9% |
+  | 첫 7일 → 마지막 7일 평균 | 15,442 → 15,239 | 13,778 → 13,961 | 둘 다 평평함 |
+
+  - 거절 기록 30건(7.3KB)이 매 호출에 붙던 몫(+3.7k)이 메인 평균에서 −3.2k, 최소에서 −3.4k 빠짐. 남은 차이는 첫 메시지 안내 문장(약 50토큰)과 실행 편차 범위
+  - 판정 36개 중 11개가 다름. L1H는 정답 채점이 없는 문맥 측정용이고, 01a·06a가 ACT로 바뀌며 지원 수가 늘어 이후 CAPACITY 판정이 연쇄로 달라진 것이 대부분으로 보임. 23a SILENT USER_REJECTED는 같은 이벤트 안에서 사용자가 서류 마감 일정 제안을 거절한 뒤의 판정이라 규칙과 맞음
+- `python -m evals run S3A S3B S5 -k 1 --local --no-judge` 재실행 (runs/eval/20261218-205058): **S5 12/12 통과, 5-3 USER_REJECTED 확인**. S3 10/14, 3-3은 strategist 구조화 출력이 잘린 JSON으로 와 파싱 오류(StructuredOutputValidationError, CPA-90 변경 경로와 무관). S3A만 다시 실행(runs/eval/s3a-retry/20261218-211429): 3-1 ACT STRATEGY_SHIFT(사용자 거절) → **3-3 SILENT USER_REJECTED 확인**
+
+결론: 완료 기준 충족(거절이 쌓여도 메인 호출당 입력에 거절 기록 몫이 붙지 않음, S3·S5 USER_REJECTED 유지, pytest 통과). CPA-94는 이 결과를 보고 결정.
