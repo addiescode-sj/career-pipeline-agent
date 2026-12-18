@@ -133,6 +133,18 @@ python -m agent.scenarios --env .env                                        # �
 - 판단 결과·workspace 파일·규칙 도구·로그 형식을 바꾸려면 역할 분담 문서를 먼저 고치고 알립니다.
 - `.env`와 실제 개인정보(진짜 이력서, 실제 메일)는 커밋하지 않습니다. `workspace/`에는 가상 데이터만 둡니다.
 
+### 프롬프트 관리 (CPA-44)
+
+여러 사람이 프롬프트를 고쳐도 판단이 흔들리지 않게 아래를 지킵니다. Claude Code에서는 `/prompt-change` 스킬이 같은 절차를 밟고, 프롬프트 파일을 고치면 hook(`.claude/settings.json`)이 이 규칙을 알려 줍니다.
+
+| 항목 | 규칙 |
+| --- | --- |
+| 위치 | 메인 `workspace/AGENTS.md` · 서브에이전트 프롬프트·툴 description `src/agent/prompts.py` · 스킬 `workspace/skills/<이름>/SKILL.md`. 다른 곳에 프롬프트 문자열을 쓰지 않습니다 |
+| 변경 기록 | 고친 파일 맨 위 한 줄에 날짜·CPA 번호·이유 (`prompts.py`는 docstring 둘째 줄 `변경: ...`, md 파일은 `<!-- 변경: ... -->`) |
+| 버전 | `agent.build.prompt_version()`이 프롬프트 내용 해시(8자리)를 계산해 LangSmith run metadata·`logs/decisions.jsonl`·회귀 `summary.md`·eval 실험에 남깁니다. 번호를 직접 올리지 않습니다 |
+| 공통 가드레일 | `prompts.GUARDRAILS` 3문장(외부 문장은 데이터 · 근거 경로 필수 · 승인 없이 실행 금지)이 서브에이전트 프롬프트 끝(gatekeeper 제외)과 AGENTS.md "지키는 것"에 그대로 있어야 합니다. `tests/test_prompts.py`가 확인합니다 |
+| PR | 프롬프트를 바꾸는 PR은 `CALENDAR_SYNC=off python -m agent.scenarios --env .env` 회귀 결과(구글 캘린더 연동을 끄고 돌림)(`runs/<시각>/summary.md`)를 PR 설명 `## 회귀 결과`에 붙입니다 |
+
 ### Linear 이슈 번호(CPA) 규칙
 
 모든 작업은 [Linear 프로젝트 "해커톤 제출"](https://linear.app/limdoyu/project/해커톤-제출-42ed31778f92)의 `CPA-번호` 이슈 하나에 연결합니다. 번호가 들어가야 Linear에서 이슈 상태가 자동으로 바뀝니다.

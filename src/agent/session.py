@@ -156,6 +156,11 @@ def _result(status: str, pend: dict, state: dict | None, approvals: list[dict]) 
             "approvals": approvals, "decision": _decision(state) if status == "done" else None, "history": pend["history"]}
 
 
+def _config(pend: dict) -> dict:
+    """invoke 설정. metadata는 LangSmith run에 붙는다 (CPA-44: 어떤 프롬프트로 돈 실행인지)."""
+    return {"configurable": {"thread_id": pend["thread_id"]}, "metadata": {"prompt_version": pend.get("prompt_version")}}
+
+
 def _tracing_on() -> bool:
     return any(os.environ.get(k, "").lower() in ("1", "true") for k in ("LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2"))
 
@@ -170,7 +175,7 @@ def _log(workspace: Path, row: dict) -> None:
 
 def _head(pend: dict, kind: str) -> dict:
     return {"kind": kind, "ts": datetime.now().isoformat(timespec="seconds"), "event": pend["event"],
-            "thread_id": pend["thread_id"], "trace_id": pend.get("trace_id")}
+            "thread_id": pend["thread_id"], "trace_id": pend.get("trace_id"), "prompt_version": pend.get("prompt_version")}
 
 
 def _log_decision(workspace: Path, pend: dict, decision: dict | None, by: str = "agent") -> None:
@@ -244,11 +249,14 @@ def _start(event_id: str, workspace: Path, agent_factory: AgentFactory, checkpoi
     dup = _duplicate_gate(event_id, rel, Path(workspace))
     if dup is not None:
         return dup
+    from .build import prompt_version
+
     run_id = uuid.uuid4()   # 첫 invoke의 루트 run id = LangSmith trace id (CPA-4 trace_id)
     pend = {"event": rel, "event_id": event_id, "thread_id": f"{event_id}-{uuid.uuid4().hex[:8]}", "history": [],
-            "trace_id": str(run_id) if _tracing_on() else None, "today": today.isoformat()}
+            "trace_id": str(run_id) if _tracing_on() else None, "today": today.isoformat(),
+            "prompt_version": prompt_version()}
     agent = agent_factory(Path(workspace), checkpointer if checkpointer is not None else sqlite_checkpointer(workspace))
-    cfg = {"configurable": {"thread_id": pend["thread_id"]}}
+    cfg = _config(pend)
     template = getattr(prompts, "EVENT_MESSAGE_TODAY", prompts.EVENT_MESSAGE)   # 오늘 날짜 칸이 생기면 자동으로 사용
     msg = template.format(path=f"/{rel}", today=today.isoformat())
     state = agent.invoke({"messages": [{"role": "user", "content": msg}]}, {**cfg, "run_id": run_id})
@@ -310,7 +318,7 @@ def _resume(event_id: str, decisions: dict[int, dict], workspace: Path, agent_fa
     from langgraph.types import Command
 
     agent = agent_factory(workspace, checkpointer if checkpointer is not None else sqlite_checkpointer(workspace))
-    cfg = {"configurable": {"thread_id": pend["thread_id"]}}
+    cfg = _config(pend)
     # 재개 직전 재검증 + 모의 실행 (CPA-30). 재검증 실패는 reject로 바뀌어 돌아오고, 사람 거절은 my/rejections.md에 기록된다
     human = hitl
     hitl, results = executor.apply(event_id, reqs, hitl, workspace=Path(workspace), snapshots=pend.get("snapshots"),

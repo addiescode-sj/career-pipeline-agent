@@ -18,6 +18,7 @@ create_deep_agent에 파일시스템 백엔드, 메모리(AGENTS.md), 스킬, �
 """
 from __future__ import annotations
 
+import hashlib
 import os
 from pathlib import Path
 from typing import Any
@@ -27,9 +28,10 @@ from deepagents.backends import FilesystemBackend
 from langchain.agents.middleware import TodoListMiddleware
 from langgraph.checkpoint.memory import MemorySaver
 
+from agent import prompts
 from agent.guard import PipelineGuard
+from common.paths import WORKSPACE
 
-WORKSPACE = Path(__file__).resolve().parents[2] / "workspace"
 
 # 외부 세계에 영향을 주는 도구. 사람 승인 없이 실행되면 안 된다 (CPA-40에서 최종 확정).
 APPROVAL_TOOLS = ("send_reply", "add_calendar_event", "submit_application", "propose_goal_change")
@@ -37,6 +39,19 @@ APPROVAL_TOOLS = ("send_reply", "add_calendar_event", "submit_application", "pro
 DEFAULT_MODEL = "anthropic:claude-sonnet-5-5"
 
 MEMORY = ["/AGENTS.md", "/my/rejections.md"]
+
+
+def prompt_version() -> str:
+    """프롬프트 버전 = 프롬프트 상수 + AGENTS.md + 스킬 본문의 sha256 앞 8자리 (CPA-44).
+
+    사람이 번호를 올리지 않아도 프롬프트가 바뀌면 값이 바뀐다. 시나리오는 workspace를 임시 폴더에 복사하므로
+    런타임 workspace가 아니라 레포 원본으로 계산한다. prompts.py 주석만 고치면 바뀌지 않는다."""
+    h = hashlib.sha256()
+    for name in sorted(n for n in vars(prompts) if n.isupper() and isinstance(getattr(prompts, n), str)):
+        h.update(f"{name}\0{getattr(prompts, name)}\0".encode())
+    for f in [WORKSPACE / "AGENTS.md", *sorted((WORKSPACE / "skills").glob("*/SKILL.md"))]:
+        h.update(f"{f.relative_to(WORKSPACE)}\0".encode() + f.read_bytes())
+    return h.hexdigest()[:8]
 
 # 규칙은 선언 순서대로 첫 번째로 맞는 것이 이긴다 (subagents/common.py의 DRAFTS_ONLY와 같은 방식)
 MAIN_PERMISSIONS = [
