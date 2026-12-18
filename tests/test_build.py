@@ -120,17 +120,22 @@ def test_general_purpose_subagent_is_blocked(monkeypatch, tmp_path):
     assert set(seen["interrupt_on"]) == {"send_reply", "add_calendar_event", "submit_application", "propose_goal_change"}
 
 
-@pytest.mark.parametrize("path, allowed", [("/drafts/e07/reply.md", True), ("/outbox/actions.jsonl", False),
-                                           ("/my/rejections.md", False), ("/calendar/2026-W51.md", False)])
-def test_main_agent_writes_only_drafts(tmp_path, path, allowed):
+@pytest.mark.parametrize("path", ["/drafts/e07/reply.md", "/outbox/actions.jsonl", "/my/rejections.md",
+                                  "/calendar/2026-W51.md"])
+def test_main_agent_cannot_write(tmp_path, path):
+    """CPA-92: the main agent has no write_file (drafts come from writer). MAIN_PERMISSIONS stays as a second layer."""
+    from agent import prompts
+
     model = ScriptedModel(messages=iter([
         AIMessage(content="", tool_calls=[{"name": "write_file", "args": {"file_path": path, "content": "x"}, "id": "w1"}]),
         AIMessage(content="끝"),
     ]))
     ws = _workspace(tmp_path)
     agent = build_agent(model=model, tools=[], subagents=[], workspace=ws)
-    agent.invoke({"messages": [{"role": "user", "content": "써 봐"}]}, _config("w"))
-    assert (ws / path.lstrip("/")).exists() is allowed
+    out = agent.invoke({"messages": [{"role": "user", "content": "써 봐"}]}, _config("w"))
+    assert not (ws / path.lstrip("/")).exists()
+    tool_msg = next(m for m in out["messages"] if m.type == "tool")
+    assert tool_msg.status == "error" and tool_msg.content == prompts.MAIN_TOOL_HIDDEN.format(name="write_file")
 
 
 def test_approve_flow_executes_through_executor(tmp_path):

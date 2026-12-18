@@ -146,3 +146,46 @@ class PipelineGuard(AgentMiddleware):
 
     async def awrap_model_call(self, request, handler):
         return self._swap_rejected(await handler(request), request.state["messages"])
+
+
+# ---- CPA-92: main-only tool filter ----
+
+# deepagents filesystem tools the main agent never needs: drafts are written by the writer subagent and
+# searching files is the subagents' job. ls/read_file stay for the rare direct look at one file.
+MAIN_HIDDEN_TOOLS = frozenset({"write_file", "edit_file", "delete", "glob", "grep"})
+
+
+def _name(tool: Any) -> str | None:
+    return tool.get("name") if isinstance(tool, dict) else getattr(tool, "name", None)
+
+
+class MainToolFilter(AgentMiddleware):
+    """Main agent only. Removes MAIN_HIDDEN_TOOLS from every model request so their specs do not count
+    toward the fixed per-call input, and rejects a call to them at the tool boundary (same pattern as
+    deepagents' _ToolExclusionMiddleware). Subagents build their own stacks and keep their tools."""
+
+    def __init__(self, hidden: frozenset[str] = MAIN_HIDDEN_TOOLS):
+        super().__init__()
+        self.hidden = hidden
+
+    def _filter(self, request):
+        return request.override(tools=[t for t in request.tools if _name(t) not in self.hidden])
+
+    def wrap_model_call(self, request, handler):
+        return handler(self._filter(request))
+
+    async def awrap_model_call(self, request, handler):
+        return await handler(self._filter(request))
+
+    def _rejection(self, request) -> ToolMessage | None:
+        call = request.tool_call
+        if call["name"] not in self.hidden:
+            return None
+        return ToolMessage(content=prompts.MAIN_TOOL_HIDDEN.format(name=call["name"]), name=call["name"],
+                           tool_call_id=call["id"], status="error")
+
+    def wrap_tool_call(self, request, handler):
+        return self._rejection(request) or handler(request)
+
+    async def awrap_tool_call(self, request, handler):
+        return self._rejection(request) or await handler(request)

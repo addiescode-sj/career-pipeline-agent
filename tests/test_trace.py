@@ -64,9 +64,6 @@ def _model():
         ]),
         AIMessage(content="", tool_calls=[{"name": "ls", "args": {"path": "/companies/"}, "id": "l1"}]),
         AIMessage(content="", tool_calls=[
-            {"name": "write_file", "args": {"file_path": "/drafts/e99/reply.md", "content": "참석하겠습니다"}, "id": "w1"}
-        ]),
-        AIMessage(content="", tool_calls=[
             {"name": "send_reply", "args": {"to": "hr@gasang.example", "body": "참석하겠습니다"}, "id": "s1"}
         ]),
         AIMessage(content="", tool_calls=[{"name": "write_todos", "args": {"todos": DONE}, "id": "p2"}]),
@@ -91,6 +88,9 @@ def test_planning_can_be_turned_off(tmp_path):
 
 def _run(tmp_path, decision):
     ws = _workspace(tmp_path)
+    # The writer subagent writes drafts; the main agent has no write_file since CPA-92.
+    (ws / "drafts" / "e99").mkdir(parents=True)
+    (ws / "drafts" / "e99" / "reply.md").write_text("참석하겠습니다", encoding="utf-8")
     agent = build_agent(model=_model(), tools=[send_reply], subagents=[], workspace=ws)
     config = _config("t1")
     first = agent.invoke({"messages": [{"role": "user", "content": "새 이벤트: /inbox/e99.md"}]}, config)

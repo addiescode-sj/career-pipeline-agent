@@ -1,6 +1,6 @@
 """에이전트 본체 (CPA-6).
 
-create_deep_agent에 파일시스템 백엔드, 메모리(AGENTS.md), 스킬, 플래닝(write_todos), 체크포인터를 연결한다.
+create_deep_agent에 파일시스템 백엔드, 메모리(AGENTS.md), 플래닝(write_todos), 체크포인터를 연결한다.
 도구와 서브에이전트는 직접 만들지 않고 agent.tools.TOOLS, agent.subagents.build_subagents(workspace)를
 가져다 넣는다. 승인 대상 도구는 interrupt_on으로 묶는다 (CPA-30).
 
@@ -9,6 +9,11 @@ create_deep_agent에 파일시스템 백엔드, 메모리(AGENTS.md), 스킬, �
 - deepagents가 자동으로 붙이는 general-purpose 서브에이전트는 메인 도구를 물려받으므로, 도구 없는 같은 이름 spec으로 막는다
 - memory는 AGENTS.md뿐이다. 거절 기록(/my/rejections.md)은 매번 싣지 않고, 세션이 이벤트 회사의 행만 첫 메시지에 넣는다 (CPA-90)
 - PipelineGuard(CPA-7): gatekeeper 차단·보류 뒤의 위임과, 이미 거절된 외부 행동 제안을 코드가 막는다 (agent/guard.py)
+
+메인 고정분 축소 (CPA-92, plans/CPA-92.md): 메인 호출마다 붙는데 메인이 쓰지 않는 것을 뺀다.
+- MainToolFilter: write_file·edit_file·delete·glob·grep 명세를 메인 요청에서 빼고 호출도 거부한다(ls·read_file은 남김)
+- memory 틀: 같은 이름의 MemoryMiddleware로 기본 슬롯을 바꿔 <memory_guidelines>를 뺀다(prompts.MAIN_MEMORY_PROMPT)
+- 메인 skills 없음: 스킬은 서브에이전트 spec의 skills로 각자 붙는다(fork가 아니면 부모 스킬을 물려받지 않음)
 
 플래닝 (CPA-64, plans/CPA-64.md): deepagents 0.7부터 TodoListMiddleware가 opt-in이라 직접 붙인다.
 메인만 계획을 세운다(서브에이전트는 한 가지 일만 해서 붙이지 않는다). 실행 기록은 agent.trace가 상태에서 뽑는다.
@@ -25,11 +30,12 @@ from typing import Any
 
 from deepagents import FilesystemPermission, create_deep_agent
 from deepagents.backends import FilesystemBackend
+from deepagents.middleware.memory import MemoryMiddleware
 from langchain.agents.middleware import TodoListMiddleware
 from langgraph.checkpoint.memory import MemorySaver
 
 from agent import prompts
-from agent.guard import PipelineGuard
+from agent.guard import MainToolFilter, PipelineGuard
 from common.paths import WORKSPACE
 
 
@@ -121,22 +127,26 @@ def build_agent(
     tool_names = {_tool_name(t) for t in tools}
     interrupt_on = {name: True for name in APPROVAL_TOOLS if name in tool_names}
 
+    backend = FilesystemBackend(root_dir=Path(workspace), virtual_mode=True)
     middleware = []
     if planning:
         from .prompts import PLANNING_PROMPT
 
         middleware.append(TodoListMiddleware(system_prompt=PLANNING_PROMPT))
     middleware.append(PipelineGuard(workspace))  # CPA-7: 계획(write_todos) 뒤에 순서·거절 가드
+    middleware.append(MainToolFilter())  # CPA-92
+    # CPA-92: same name as the default, so it takes the memory slot in place (keeps the cache breakpoint)
+    middleware.append(MemoryMiddleware(backend=backend, sources=MEMORY, add_cache_control=True,
+                                       system_prompt=prompts.MAIN_MEMORY_PROMPT))
 
     return create_deep_agent(
         model=model,
         middleware=middleware,
         tools=tools,
         subagents=subagents,
-        backend=FilesystemBackend(root_dir=Path(workspace), virtual_mode=True),
+        backend=backend,
         memory=MEMORY,
         permissions=MAIN_PERMISSIONS,
-        skills=["/skills/"],
         interrupt_on=interrupt_on or None,
         response_format=response_format,
         checkpointer=checkpointer if checkpointer is not None else MemorySaver(),   # test-only default
