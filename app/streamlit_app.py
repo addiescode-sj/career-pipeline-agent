@@ -3,7 +3,7 @@
 - 데모 모드(기본): 모델·키 없이 미리 정한 판단으로 화면을 보여 준다.
 - 실제 에이전트 모드: agent.session(CPA-50)을 직접 불러 workspace/ 에서 돈다. .env 의 모델 키가 필요하다.
 
-에이전트는 할 일이 있을 때만 승인 카드로 알리고, 나머지(SILENT·DEFER)는 알리지 않고 침묵 기록에만 남긴다.
+에이전트는 할 일이 있을 때만 승인 카드로 알리고, 나머지(SILENT·DEFER)는 알리지 않고 알림 제외 내역에만 남긴다.
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ except ImportError:  # pragma: no cover
     class CalendarUnavailable(Exception):
         pass
 
-BADGE = {"ACT": "알림", "DEFER": "보류", "SILENT": "침묵"}
+BADGE = {"ACT": "알림", "DEFER": "보류", "SILENT": "알림 제외"}
 BADGE_CLASS = {"ACT": "b-act", "DEFER": "b-defer", "SILENT": "b-silent"}
 DEFAULT_TODAY = os.environ.get("CPA_TODAY", "2026-12-14")   # 시나리오 기준일
 ASSETS = Path(__file__).resolve().parent / "assets"
@@ -308,7 +308,7 @@ with c_today.container(border=True):
     st.html(left_html)
 with c_side.container(border=True):
     st.html(right_html)
-tab_ap, tab_tl, tab_si, tab_in = st.tabs([f"승인 대기 ({len(be.pending())})", "타임라인", f"침묵 기록 ({len(quiet)})", "받은 메일"])
+tab_ap, tab_tl, tab_si, tab_in = st.tabs([f"승인 대기 ({len(be.pending())})", "타임라인", f"알림 제외 내역 ({len(quiet)})", "받은 메일"])
 
 # ---------------- 승인 카드 (CPA-25) ----------------
 with tab_ap:
@@ -395,11 +395,11 @@ def silence_filter(rows: list[dict]) -> list[dict]:
 
 with tab_si:
     st.caption("알리지 않은 메일과 그 이유예요. '왜 안 알려줬어?'에 답하는 곳이에요.")
-    with st.expander("침묵 규칙 설명: 언제 알리지 않나요?"):
+    with st.expander("알림 제외 규칙: 언제 알리지 않나요?"):
         st.html('<div class="pp"><dl class="pp-kv">' + "".join(
             f'<dt>{esc(RULE_LABEL[k])}</dt><dd>{esc(v)} <code>{esc(k)}</code></dd>' for k, v in RULE_HELP.items()) + '</dl></div>')
     if not quiet:
-        st.info("아직 침묵한 메일이 없어요.")
+        st.info("아직 알림에서 뺀 메일이 없어요.")
     else:
         for r in silence_filter(quiet):
             eid = event_id_of(r)

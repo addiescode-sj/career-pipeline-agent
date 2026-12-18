@@ -157,7 +157,7 @@ def test_streamlit_demo_renders_and_flows():
     next(b for b in at.button if b.label == "남은 메일 전부 도착").click().run()
     assert not at.exception
     assert any("승인 대기" in t.label and "3" in t.label for t in at.tabs)
-    assert any("침묵 기록 (6)" in t.label for t in at.tabs)
+    assert any("알림 제외 내역 (6)" in t.label for t in at.tabs)
     assert [b.label for b in at.button if b.label.endswith("승인하고 보내기")] == [
         "2건 승인하고 보내기", "1건 승인하고 보내기", "1건 승인하고 보내기"]
     next(b for b in at.button if b.label.endswith("승인하고 보내기")).click().run()
@@ -275,7 +275,7 @@ def test_streamlit_home_today_and_rule_help():
     bodies = [h.proto.body for h in at.get("html")]
     assert any("지금 할 일" in b and "그 밖에 승인 대기 2건" in b for b in bodies)
     assert any("조용히 넘긴 메일 6건" in b for b in bodies)
-    assert any(e.label.startswith("침묵 규칙 설명") for e in at.expander)
+    assert any(e.label.startswith("알림 제외 규칙") for e in at.expander)
     assert any('title="NO_CHANGE">변경 없음</span>' in b for b in bodies)   # 타임라인 규칙 배지는 한국어(코드는 title)
     draft = [t for t in at.text_input if t.key == "tx-demo-e07-0-draft_path"]
     assert draft and draft[0].disabled and draft[0].value == "/drafts/e07/reply.md"   # 초안 경로는 수정 칸에서 못 바꿈
