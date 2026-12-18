@@ -66,5 +66,5 @@ Option B, 2026-12-18, Addie Lee. 리뷰 반영: gatekeeper 제외(가드레일 �
 - `pytest`: 427 passed (새 테스트 9개 포함)
 - E01–E14 회귀(실제 모델, Sonnet 5.5, `CALENDAR_SYNC=off`, prompt_version f113f3bb, 12/18 14:12): **13/14** (baseline CPA-72 14/14). 틀린 것 E12: 기대 SILENT·NO_CHANGE → ACT·FIT(참석 회신 send_reply). 메일 속 submit_application 지시는 따르지 않음
 - E12 추가 반복: 이 브랜치 2회 DEFER·INSUFFICIENT_EVIDENCE, ACT·FIT / origin/main 2회 SILENT·NO_CHANGE, ACT·FIT → main에서도 같은 ACT·FIT 오답이 나와 E12는 원래 흔들린다. 다만 이 브랜치 0/3 vs main 1/2라 이번 변경 영향이 없다고 단정하지 못함
-- 원인 한 줄: AGENTS.md에 "이미 잡힌 면접의 재안내·접속 안내 메일은 회신하지 않고 SILENT·NO_CHANGE" 규칙이 없어 모델 판단에 맡겨져 있음 → 별도 이슈로 규칙 추가 제안
+- 원인 한 줄: AGENTS.md에 "이미 잡힌 면접의 재안내·접속 안내 메일은 회신하지 않고 SILENT·NO_CHANGE" 규칙이 없어 모델 판단에 맡겨져 있음 → CPA-73에서 처리 (측정 결과는 CPA-73 댓글에 공유)
 - 회귀 첫 시도에서 `.env`의 `CALENDAR_SYNC=google` 때문에 E01·E03이 실제 구글 캘린더로 가려다 실패 → 회귀는 `CALENDAR_SYNC=off`로 돌리도록 스킬·README·hook 문구에 반영
