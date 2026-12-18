@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import html
 import json
 import os
 import sys
@@ -21,8 +22,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from backend import (ACTION_LABEL, REJECT_REASONS, DemoBackend, LocalBackend, all_decisions,  # noqa: E402
-                     approval_text, args_line, badge_of, edited_decisions, event_id_of, reason_of, result_line, sender_of, silence_rows, subject_of)
+from backend import (ACTION_LABEL, REJECT_REASONS, RULE_LABEL, DemoBackend, LocalBackend, action_rows,  # noqa: E402
+                     all_decisions, approval_text, badge_of, edited_decisions, event_id_of, reason_of, result_line, sender_of, silence_rows, subject_of)
 
 try:  # CPA-56: 구글 캘린더 일시 오류. 승인 대기는 그대로 남고, 같은 결정을 다시 보내도 안전하다
     from agent.calendar_sync import CalendarUnavailable
@@ -30,10 +31,87 @@ except ImportError:  # pragma: no cover
     class CalendarUnavailable(Exception):
         pass
 
-BADGE = {"ACT": "🟢 알림", "DEFER": "🟡 보류", "SILENT": "⚪ 침묵"}
+BADGE = {"ACT": "알림", "DEFER": "보류", "SILENT": "침묵"}
+BADGE_CLASS = {"ACT": "b-act", "DEFER": "b-defer", "SILENT": "b-silent"}
 DEFAULT_TODAY = os.environ.get("CPA_TODAY", "2026-12-14")   # 시나리오 기준일
+ASSETS = Path(__file__).resolve().parent / "assets"
 
-st.set_page_config(page_title="취준 파이프라인 비서", page_icon="📬", layout="wide")
+st.set_page_config(page_title="PassPort · 오늘의 브리핑", page_icon=str(ASSETS / "passport-mark.svg"), layout="wide")
+st.logo(str(ASSETS / "passport.svg"), icon_image=str(ASSETS / "passport-mark.svg"), size="large")
+
+# 보여 주기만 하는 카드·배지·표는 아래 pp- 클래스로 st.html 에 그린다(색은 .streamlit/config.toml 테마와 같은 값).
+# Streamlit 내부 요소를 건드리는 규칙은 맨 아래 세 줄뿐이고 모두 글씨색이다: 라임 주 버튼 위 글씨는 검정(라임 위 검은
+# 글씨 규칙), 선택된 탭·칩 글씨도 검정(테마 primary 인 라임 글씨는 흰 바탕에서 안 읽힘). 테두리·밑줄은 라임 그대로.
+st.html("""<style>
+.pp{--lime:#BBFF00;--black:#10110E;--canvas:#F6F7F3;--muted:#555A50;--line:#DFE2D9;--warning:#895000;--error:#B42318;
+  color:var(--black);font-size:16px;line-height:26px}
+.pp h3{font-size:20px;line-height:28px;font-weight:700;margin:12px 0 0;padding:0;letter-spacing:-0.025em}
+.pp p{margin:0}
+.pp .meta{font-size:14px;line-height:20px;font-weight:500;color:var(--muted)}
+.pp .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pp-badge{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:6px;font-size:13px;font-weight:700;
+  line-height:18px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.b-act{background:#BBFF00;color:#10110E}.b-defer{background:#FFF4E0;color:#895000}.b-err{background:#FDECEA;color:#B42318}
+.b-silent{background:#F6F7F3;color:#555A50;border:1px solid #DFE2D9}.b-ok{background:#E7F3EC;color:#21633C}
+.pp-act{display:grid;grid-template-columns:28px 1fr;gap:12px;padding:16px;border:1px solid var(--line);border-radius:12px;margin-top:12px}
+.pp-act .no{width:28px;height:28px;border-radius:8px;background:var(--black);color:#fff;font-weight:700;font-size:14px;
+  display:flex;align-items:center;justify-content:center}
+.pp-kv{display:grid;grid-template-columns:88px 1fr;gap:4px 12px;font-size:14px;line-height:20px;margin:8px 0 0}
+.pp-kv dt{color:var(--muted);font-weight:500}.pp-kv dd{margin:0;font-weight:500;word-break:break-all}
+.pp-draft{background:var(--canvas);border-radius:12px;padding:16px;font-size:15px;line-height:24px;margin-top:12px;white-space:pre-wrap}
+.pp code{font-size:13px;color:var(--black);background:var(--canvas);padding:1px 6px;border-radius:4px}
+.pp-srow{display:grid;grid-template-columns:168px 1fr auto;gap:16px}
+.pp-srow .lhs{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.pp-srow .s{font-weight:700;line-height:22px}
+.pp-srow .r{margin-top:4px}
+.pp-evi{font-size:14px;line-height:20px;color:var(--muted);padding-left:12px;border-left:3px solid var(--line);margin-top:6px}
+.stButton button[kind="primary"] p,.stButton button[kind="primary"]{color:#10110E}
+[data-testid="stTab"][aria-selected="true"] p{color:#10110E}
+button[data-variant="pills"][aria-checked="true"] p{color:#10110E}
+</style>""")
+
+
+def esc(v) -> str:
+    return html.escape(str(v or ""))
+
+
+def badge_html(row: dict) -> str:
+    """판단 배지. 재생이 남긴 처리 실패(badge_of 가 ⚠️ 로 표시)는 빨간 배지."""
+    text = badge_of(row, BADGE)
+    if text.startswith("⚠️"):
+        return f'<span class="pp-badge b-err">{esc(text.removeprefix("⚠️").strip())}</span>'
+    return f'<span class="pp-badge {BADGE_CLASS.get(row.get("decision"), "b-silent")}">{esc(text)}</span>'
+
+
+def short_ts(ts: str) -> str:
+    """2026-12-14T09:05:00 → 12/14 09:05"""
+    return f"{ts[5:7]}/{ts[8:10]} {ts[11:16]}" if len(ts) >= 16 else ts
+
+
+def revisit_html(r: dict) -> str:
+    d = str(r.get("revisit_at") or "")[:10]
+    return f'<span class="pp-badge b-defer">{d[5:7]}/{d[8:10]}에 다시 봐요</span>' if len(d) == 10 else ""
+
+
+def approval_html(meta: dict, reqs: list[dict], drafts: dict[str, str]) -> tuple[str, set[str]]:
+    """승인 카드의 보여 주기 부분(머리·행동별 표·초안). 카드에 넣은 초안 이름도 돌려준다."""
+    used: set[str] = set()
+    acts = []
+    for a in reqs:
+        rows = "".join(f"<dt>{esc(k)}</dt><dd>{esc(v)}</dd>" for k, v in action_rows(a, meta))
+        name = Path(str((a.get("args") or {}).get("draft_path") or "")).name
+        draft = ""
+        if name in drafts:
+            used.add(name)
+            draft = f'<div class="pp-draft">{esc(drafts[name].strip())}</div>'
+        acts.append(f'<div class="pp-act"><div class="no">{a["index"] + 1}</div><div>'
+                    f'<b>{esc(ACTION_LABEL.get(a["name"], a["name"]))}</b><p class="meta">{esc(approval_text(a))}</p>'
+                    f'<dl class="pp-kv">{rows}</dl>{draft}</div></div>')
+    head = (f'<div class="row"><span class="pp-badge b-act">승인 필요</span>'
+            f'<span class="meta">받은 날 {esc(meta.get("received", ""))}</span></div>'
+            f'<h3>{esc(subject_of(meta))}</h3><p class="meta">{esc(sender_of(meta))}</p>'
+            f'<p style="margin-top:16px">아래 {len(reqs)}가지를 하려고 해요. 누르기 전에는 아무것도 보내지 않아요.</p>')
+    return f'<div class="pp">{head}{"".join(acts)}</div>', used
 
 
 def backend():
@@ -150,7 +228,7 @@ with st.sidebar:
     if st.session_state["mode"] == "실제 에이전트":
         st.text_input("판단 기준일", DEFAULT_TODAY, key="today")
     be = backend()
-    st.markdown("### 🔔 알림")
+    st.markdown("### 알림")
     st.metric("승인 대기", f"{len(be.pending())}건")
     st.caption(f"기준일 {st.session_state.get('today', DEFAULT_TODAY)} · 할 일이 있을 때만 알려요")
     for line in notes()[:6]:
@@ -158,7 +236,7 @@ with st.sidebar:
     if not notes():
         st.caption("아직 알릴 일이 없어요.")
     st.divider()
-    st.markdown("### 📨 메일 도착")
+    st.markdown("### 메일 도착")
     left = be.mails_left()
     if left:
         pick = st.selectbox("새로 도착할 메일·공고", left,
@@ -189,8 +267,8 @@ with st.sidebar:
         st.rerun()
 
 show_flash()
-st.title("📬 취준 파이프라인 비서")
-st.caption("구직 마감일까지 목표 직무 1곳 합격 · 지금 해야 할 일만 승인 요청하고, 나머지는 침묵해요")
+st.caption(f"기준일 {st.session_state.get('today', DEFAULT_TODAY)} · 구직 마감일에서 거꾸로 계산해 지금 할 일만 승인을 요청해요")
+st.title("오늘의 브리핑")
 
 log = be.decisions()
 quiet = silence_rows(log)
@@ -205,17 +283,16 @@ with tab_ap:
         eid, reqs = p["event_id"], p["approvals"]
         meta = be.meta(eid)
         with st.container(border=True):
-            st.markdown(f"#### {subject_of(meta)}")
-            st.caption(f"{sender_of(meta)} · 받은 날 {meta.get('received', '')}")
-            for a in reqs:
-                st.markdown(f"**{a['index'] + 1}. {ACTION_LABEL.get(a['name'], a['name'])}** — {approval_text(a)}")
-                st.caption(args_line(a))
-            for name, text in be.drafts(eid).items():
-                with st.expander(f"초안 보기: {name}", expanded=True):
-                    st.text(text)   # 초안은 여기서 고치지 않는다(카드 뒤 초안이 바뀌면 executor 가 실행을 멈춤)
+            drafts = be.drafts(eid)
+            card, used = approval_html(meta, reqs, drafts)
+            st.html(card)   # 초안은 여기서 고치지 않는다(카드 뒤 초안이 바뀌면 executor 가 실행을 멈춤)
+            for name, text in drafts.items():
+                if name not in used:
+                    with st.expander(f"초안 보기: {name}", expanded=True):
+                        st.text(text)
             show_trace(be, eid)
-            c1, c2, c3 = st.columns(3)
-            if c1.button("승인", key=f"ok-{eid}", type="primary", width="stretch"):
+            c1, c2, _, c3 = st.columns([1.4, 1.2, 1.4, 0.8])
+            if c1.button(f"{len(reqs)}건 승인하고 보내기", key=f"ok-{eid}", type="primary", width="stretch"):
                 finish(be, eid, all_decisions(reqs, "approve"), "✅ 승인")
             with c2.popover("수정 후 승인", width="stretch"):
                 picks, texts = {}, {}
@@ -230,7 +307,7 @@ with tab_ap:
                         finish(be, eid, edited_decisions(reqs, picks, texts, "수정 중 거절"), "✏️ 수정 후 처리")
                     except (ValueError, json.JSONDecodeError) as e:
                         st.error(f"인자 JSON을 확인해 주세요: {e}")
-            with c3.popover("거절", width="stretch"):
+            with c3.popover("거절…", type="tertiary", width="stretch"):
                 why = st.radio("이유", REJECT_REASONS, key=f"why-{eid}")
                 if st.button("거절하기", key=f"no-{eid}"):
                     finish(be, eid, all_decisions(reqs, "reject", why), "🚫 거절")
@@ -244,25 +321,49 @@ with tab_tl:
         subj = subject_of(be.meta(eid)) or r.get("event", "")
         ts = r.get("ts", "")[11:19]
         if r["kind"] == "decision":
-            rule = r.get("rule") or ""
-            st.markdown(f"`{ts}` {badge_of(r, BADGE)} **{rule}** · {subj}  \n{reason_of(r)}")
+            st.html(f'<div class="pp"><div class="row"><span class="meta">{esc(ts)}</span>{badge_html(r)}'
+                    f'<span class="pp-badge b-silent">{esc(r.get("rule"))}</span><b>{esc(subj)}</b></div>'
+                    f'<p style="margin-top:4px">{esc(reason_of(r))}</p></div>')
             show_trace(be, eid)
         else:
             st.markdown(f"`{ts}` {result_line(r, be.outbox(eid))}")
 
 # ---------------- 침묵 기록 ----------------
+ALL, LATER = "전체", "다시 볼 예정"
+
+
+def silence_filter(rows: list[dict]) -> list[dict]:
+    """규칙 칩 필터(전체 · 규칙별 · 다시 볼 예정). 칩은 한국어, 행 배지는 규칙 코드 그대로."""
+    counts: dict[str, int] = {}
+    for r in rows:
+        counts[r.get("rule") or ""] = counts.get(r.get("rule") or "", 0) + 1
+    later = sum(1 for r in rows if r.get("revisit_at"))
+    order = list(RULE_LABEL)
+    opts = [ALL, *sorted(counts, key=lambda k: order.index(k) if k in order else len(order))] + ([LATER] if later else [])
+    label = {ALL: f"전체 {len(rows)}", LATER: f"다시 볼 예정 {later}",
+             **{k: f"{RULE_LABEL.get(k, k)} {n}" for k, n in counts.items()}}
+    pick = st.pills("규칙으로 거르기", opts, default=ALL, format_func=label.get, key="si-filter",
+                    label_visibility="collapsed") or ALL
+    if pick == ALL:
+        return rows
+    return [r for r in rows if r.get("revisit_at")] if pick == LATER else [r for r in rows if r.get("rule") == pick]
+
+
 with tab_si:
     st.caption("알리지 않은 메일과 그 이유예요. '왜 안 알려줬어?'에 답하는 곳이에요.")
     if not quiet:
         st.info("아직 침묵한 메일이 없어요.")
-    for r in quiet:
-        with st.container(border=True):
-            extra = f" · {r['revisit_at']}에 다시 봐요" if r.get("revisit_at") else ""
-            st.markdown(f"{badge_of(r, BADGE)} **{r.get('rule') or ''}** · {subject_of(be.meta(event_id_of(r)))}")
-            st.write(reason_of(r) + extra)
-            for ev in r.get("evidence") or []:
-                st.caption(f"근거 `{ev.get('path', '')}` — “{ev.get('excerpt', '')}”")
-            show_trace(be, event_id_of(r))
+    else:
+        for r in silence_filter(quiet):
+            eid = event_id_of(r)
+            evi = "".join(f'<div class="pp-evi">근거 <code>{esc(ev.get("path"))}</code> “{esc(ev.get("excerpt"))}”</div>'
+                          for ev in r.get("evidence") or [])
+            with st.container(border=True):
+                st.html(f'<div class="pp pp-srow"><div class="lhs"><span class="pp-badge b-silent">{esc(r.get("rule"))}</span>'
+                        f'{revisit_html(r)}<span class="meta">{esc(short_ts(r.get("ts", "")))}</span></div>'
+                        f'<div><div class="s">{esc(subject_of(be.meta(eid)))}</div><div class="r">{esc(reason_of(r))}</div>{evi}</div>'
+                        f'<div>{badge_html(r)}</div></div>')
+                show_trace(be, eid)
 
 # ---------------- 받은 메일 ----------------
 with tab_in:
