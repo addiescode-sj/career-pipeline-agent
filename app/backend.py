@@ -192,8 +192,9 @@ class LocalBackend:
         return self._traced(event_id, self.s.resume_event(event_id, decisions, **self.kw))
 
     def _traced(self, event_id: str, res: dict) -> dict:
-        """실행이 멈추거나 끝날 때마다 실행 기록을 남긴다(CPA-26). 승인 대기 중에도 그때까지의 계획·근거가 보인다."""
-        from agent.replay import record_trace
+        """실행이 멈추거나 끝날 때마다 실행 기록을 남긴다(CPA-26). 승인 대기 중에도 그때까지의 계획·근거가 보인다.
+        기록 뒤에 승인 대기가 아닌 체크포인트 thread를 지운다(CPA-91)."""
+        from agent.replay import prune, record_trace
 
         try:
             record_trace(event_id, res, workspace=self.ws,
@@ -201,6 +202,7 @@ class LocalBackend:
                          checkpointer=self.kw.get("checkpointer"))
         except Exception:  # noqa: BLE001 — 기록 실패로 판단·승인 흐름을 멈추지 않는다
             pass
+        prune(self.ws, self.kw.get("checkpointer"))   # CPA-91: after record_trace, keep only pending threads
         return res
 
     def run_trace(self, event_id: str) -> str | None:

@@ -184,11 +184,28 @@ def handle_event(event_id: str, today: date | str, *, workspace: Path, decide: D
     """이벤트 하나를 끝까지 처리한다: 실행 → (승인 대기면 decide → 재개)* → 정리.
 
     돌려주는 값: session 결과(status=done, decision, history) + archived(옮긴 경로, DEFER 면 None).
+    끝나면(실패 포함) 승인 대기가 아닌 체크포인트 thread를 지운다 (CPA-91, record_trace 뒤).
     """
     ws = Path(workspace)
     dup = _duplicate(event_id, ws)
     if dup is not None:
-        return dup
+        return dup   # 에이전트를 부르지 않아 체크포인트가 생기지 않음
+    try:
+        return _run(event_id, today, ws, decide, agent_factory, checkpointer)
+    finally:
+        prune(ws, checkpointer)
+
+
+def prune(ws: Path, checkpointer: Any) -> None:
+    """record_trace 뒤에 승인 대기가 아닌 체크포인트 thread를 지운다 (CPA-91). 정리 실패는 처리 결과에 영향을 주지 않는다."""
+    try:
+        session.prune_checkpoints(ws, checkpointer)
+    except Exception:  # noqa: BLE001 — cleanup is best-effort; the next call retries
+        pass
+
+
+def _run(event_id: str, today: date | str, ws: Path, decide: Decider, agent_factory: session.AgentFactory,
+         checkpointer: Any) -> dict:
     kw = {"workspace": ws, "agent_factory": agent_factory, "checkpointer": checkpointer}
     try:
         res = session.start_event(event_id, today=today, **kw)
