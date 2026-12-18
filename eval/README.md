@@ -555,11 +555,22 @@ pip install -e ".[eval]" -c requirements.lock.txt      # 처음 한 번
 python -m evals run S4 -k 1 --env .env                 # 시나리오 하나, 한 번만 (연결 확인용)
 python -m evals run --env .env                         # 전체 × 3회, LangSmith 실험으로 기록
 python -m evals run --local --no-judge --env .env      # LangSmith 실험·심판 없이 코드 채점만
-python -m evals score runs/eval/<시각> --env .env      # 저장된 기록을 다시 채점 (에이전트 실행 없음)
-python -m evals report runs/eval/<시각> --human --env .env   # 사람 리뷰 점수를 가져와 다시 집계
+python -m evals score runs/eval/<시각>-<pid> --env .env      # 저장된 기록을 다시 채점 (에이전트 실행 없음)
+python -m evals report runs/eval/<시각>-<pid> --human --env .env   # 사람 리뷰 점수를 가져와 다시 집계
 ```
 
-- 결과는 `runs/eval/<시각>/report.md`(요약)와 `report.json`에 저장됩니다.
+- 결과는 `runs/eval/<시각>-<pid>/report.md`(요약)와 `report.json`에 저장됩니다. 같은 초에 시작한 실행끼리 폴더가 섞이지 않도록 pid를 붙입니다(CPA-100).
+- 리포트 끝의 "ACT 이벤트 메인 호출당 평균 입력"은 **실제 판정이 ACT인 단계**의 메인 에이전트 호출만 평균한 값입니다(CPA-92 지표). 장기 시나리오는 "장기 운용 문맥" 절에 같은 줄이 나옵니다.
+- **토큰 예산:** 실행 규모별 토큰 어림값은 아래와 같습니다(2차 평가, 12/18 기준). 6개 × 3회 한 번(약 7.4M)으로 workspace API 사용 한도를 소진한 적이 있습니다.
+
+  | 실행 | 토큰 어림값 |
+  | --- | --- |
+  | 시나리오 하나 1회 | 약 0.5–1M |
+  | 6개 × 1회 | 약 3M |
+  | 6개 × 3회 | 약 8M |
+  | L1H 1회 | 약 8M |
+
+- **운영 원칙:** 평소 확인은 `-k 1 --local`로 필요한 시나리오만 돌립니다. 6개 × 3회는 제출 전 한 번만 돌립니다.
 - 필요한 환경 변수: 에이전트 모델 키, `LANGSMITH_*`, `OPENAI_JUDGE_API_KEY`, `LLM_JUDGE_MODEL`(없으면 `openai:gpt-4o-mini`). 이름에 하이픈이 있는 `LLM_JUDGE-MODEL`은 읽지 않습니다.
 - 평가는 임시 workspace에서 모의 실행만 합니다. 구글 캘린더 연동은 강제로 끕니다.
 - 심판 호출이 실패한 항목은 0점이 아니라 "미채점"으로 남습니다.
