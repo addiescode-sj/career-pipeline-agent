@@ -77,3 +77,39 @@ def test_cooldown_bad_company_file_fails_closed(ws):
     write(ws, "companies/hanbit-pay/company.md", "---\nname: 한빛페이\ntype: 중견\n---\n")
     g = check_cooldown("한빛페이", T)
     assert g.blocked is True and g.reason.startswith("입력 오류")
+
+
+# ---- CPA-79: 쿨타임이 구직 기간 중 풀리는 공고 → 사유에 재검토 날짜·예상 종료일 (메인이 DEFER로 옮김) ----
+
+def test_cooldown_releases_within_search_period_new_posting(ws):
+    # 한빛페이 2026-10-20 불합격 + 6개월 = 2027-04-20 해제. 구직 마감을 늦추면 기간 중 풀림
+    from conftest import set_goal
+    set_goal(ws, "job_search_deadline", "2027-06-30")
+    g = check_cooldown("hanbit-pay", T, deadline="2027-05-01", process_weeks=4)
+    assert (g.blocked, g.rule) == (True, "COOLDOWN")
+    assert "재검토 2027-04-20" in g.reason and "예상 종료 2027-05-29" in g.reason
+    assert "my/goal.md" in g.evidence
+
+
+def test_cooldown_release_after_deadline_or_goal_stays_plain(ws):
+    from conftest import set_goal
+    # 접수 마감(2027-03-01)이 해제일(2027-04-20)보다 빠르면 지원할 수 없음 → 재검토 없음
+    g = check_cooldown("hanbit-pay", T, deadline="2027-03-01", process_weeks=2)
+    assert g.blocked and "재검토" not in g.reason
+    # 기본 구직 마감 2027-02-28 이 해제일보다 빠르면 재검토 없음 (E04 그대로)
+    g = check_cooldown("hanbit-pay", T, deadline="2027-05-01", process_weeks=2)
+    assert g.blocked and "재검토" not in g.reason
+    set_goal(ws, "job_search_deadline", "2027-06-30")
+    # 예상 종료(2027-05-01 + 10주)가 목표일을 넘으면 재검토 없음
+    assert "재검토" not in check_cooldown("hanbit-pay", T, deadline="2027-05-01", process_weeks=10).reason
+
+
+def test_cooldown_without_job_info_unchanged(ws):
+    g = check_cooldown("한빛페이", T)
+    assert g.blocked and "재검토" not in g.reason
+    assert g.evidence == "companies/hanbit-pay/applications/backend.md, companies/hanbit-pay/company.md"
+
+
+def test_cooldown_bad_job_input_is_input_error(ws):
+    g = check_cooldown("hanbit-pay", T, process_weeks=-1)
+    assert g.blocked and g.reason.startswith("입력 오류")

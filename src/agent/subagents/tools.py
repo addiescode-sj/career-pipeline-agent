@@ -65,6 +65,15 @@ def _timeline_step(event_path, company_slug, job_id, today, deadline, process_we
     return (), {}, False, "공고가 아닌 이벤트이고 job_id 없음"
 
 
+def _cooldown_kwargs(t_args, t_kwargs, t_ready) -> dict:
+    """쿨타임 검사에 넘기는 공고 정보(CPA-79): 전형 기간 검사와 같은 공고. 기존 공고는 job_id, 새 공고는 EventFacts 값."""
+    if not t_ready:
+        return {}
+    if t_args and t_args[0]:
+        return {"job_id": t_args[0]}
+    return dict(t_kwargs)
+
+
 def gate(event_path: str, company_slug: str, job_id: str, today: str, *,
          deadline: str = "", process_weeks: int | None = None, company_type: str = "",
          workspace=None) -> GateReport:
@@ -85,7 +94,8 @@ def gate(event_path: str, company_slug: str, job_id: str, today: str, *,
     steps = [
         ("check_duplicate", (event_path,), {}, bool(event_path), "이벤트 경로 없음"),
         ("check_rejected", (event_path,), {}, is_job, "공고가 아닌 이벤트(메일의 거절 기록은 검사하지 않음)" if event_path else "이벤트 경로 없음"),
-        ("check_cooldown", (company_slug, today), {}, bool(company_slug) and not ongoing,
+        ("check_cooldown", (company_slug, today), _cooldown_kwargs(t_args, t_kwargs, t_ready),
+         bool(company_slug) and not ongoing,
          "진행 중 전형 메일" if ongoing else "회사 폴더를 찾지 못함"),
         ("check_timeline", t_args, t_kwargs, t_ready and not ongoing, "진행 중 전형 메일" if ongoing else t_why),
         ("check_capacity", (today, event_path or None), {}, True, ""),
