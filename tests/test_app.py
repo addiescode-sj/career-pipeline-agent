@@ -234,3 +234,14 @@ def test_streamlit_shows_trace_panel():
     next(b for b in at.button if b.label == "남은 메일 전부 도착").click().run()
     assert not at.exception
     assert any(e.label.startswith("🧭 에이전트가 한 일") for e in at.expander)
+
+
+def test_local_backend_lists_needs_attention_mail(local):
+    """자동으로 더 보지 않는 보류(needs_human, CPA-58)도 '다시 판단' 목록에 보이고, 다시 판단하면 빠진다."""
+    local.save("demo-e10")
+    local.s._log(local.ws, {"kind": "decision", "ts": "2026-12-14T10:00:00", "event": "inbox/demo-e10.md",
+                            "by": "gate", "decision": "DEFER", "rule": "INSUFFICIENT_EVIDENCE", "revisit_at": None,
+                            "needs_human": True})
+    assert local.undecided() == ["demo-e10"]
+    assert local.judge("demo-e10")["decision"]["decision"] == "SILENT"
+    assert local.undecided() == []
