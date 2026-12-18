@@ -110,6 +110,6 @@ A는 그것을 못 하고 C는 같은 결과에 고칠 곳이 많다. B는 함�
 - 측정 (오프라인, 가짜 모델, 위 6건 혼합): 정리 전 thread **6개(필요 없는 것 5/6)** → 정리 뒤 **1개(승인 대기만, 0/1)**.
   (plan의 baseline 5건에 예외 이벤트 1건을 더함. 예외 thread도 체크포인트가 남는 것을 확인했고 지워짐.)
 - `PYTHONPATH=src pytest -q`: **551 passed** (새 테스트 5개 포함).
-- 확인 못 한 것: 실제 모델로 장기 시나리오(L1)를 sqlite checkpointer로 돌린 thread 수 측정은 하지 못함 — Anthropic API workspace 한도가 2027-01-01까지 소진.
+- 확인 못 한 것: 실제 모델로 장기 시나리오(L1)를 sqlite checkpointer로 돌린 thread 수 측정은 하지 않음 — 평가 실행기(`evals.record`)는 `InMemorySaver`를 써서 sqlite 경로를 타지 않고, 정리 동작은 모델 출력과 무관해 가짜 모델 테스트로 같은 경로를 확인함.
   sqlite 파일 크기는 DELETE만으로 줄지 않음(VACUUM 범위 밖). 두 프로세스가 같은 workspace를 동시에 쓰는 구성은 알려진 한계(`_LOCK`은 프로세스 안에서만).
 
