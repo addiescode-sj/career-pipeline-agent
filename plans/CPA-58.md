@@ -24,8 +24,8 @@ status: approved
 | --- | --- | --- |
 | 일시 오류(429·5xx·타임아웃·연결) | SDK가 2번 재시도 (지금 그대로) | 그래도 실패하면 DEFER, 다음날 다시 봄 (지금 그대로) |
 | Decision 없음 | 없음 | DEFER, 다음날 다시 봄 (지금 그대로) |
-| 전역 설정 오류(HTTP 401·403·404: 키·권한·모델 이름) | SDK가 재시도하지 않음 | DEFER, 다음날 다시 봄 (지금 그대로. 고치면 저절로 풀림) |
-| 영구 오류(모델 API HTTP 400·413) | 재시도 안 함 | **DEFER + `needs_human: true`, 재검토 안 함 → "확인 필요"** |
+| 전역 원인이 많은 오류(HTTP 400·401·403·404: 지출 한도·설정 불일치·키·권한·모델 이름) | SDK가 재시도하지 않음 | DEFER, 다음날 다시 봄 (지금 그대로. 고치면 저절로 풀림) |
+| 영구 오류(모델 API HTTP 413) | 재시도 안 함 | **DEFER + `needs_human: true`, 재검토 안 함 → "확인 필요"** |
 | 재검토 상한 소진 | - | **"확인 필요"** |
 
 - `src/agent/replay.py`: `_permanent(e)`(`anthropic.APIStatusError`의 status, 감싼 예외까지), `_fallback_defer(needs_human=)`, `revisit_due`가 `needs_human` 줄은 건너뜀, `needs_attention(workspace)`(확인 필요 목록), CLI가 목록을 출력
@@ -63,7 +63,8 @@ Option B. 일시 오류 재시도는 SDK가 이미 하므로 `ModelRetryMiddlewa
 - [x] 마감 안에 끝난다 (반나절)
 - [x] 더 단순한 대안 검토: 재시도 middleware 추가 → SDK와 중복이라 뺌. 새 Rule 코드 추가 → Decision 형식을 깨므로 로그 필드로 대신함
 리뷰: Plan 서브에이전트 (12/18)
-- 401·403은 전역 오류라 이벤트별로 막으면 키를 고쳐도 inbox 전체가 굳음 → 반영: 영구 오류는 400·413만
+- 401·403은 전역 오류라 이벤트별로 막으면 키를 고쳐도 inbox 전체가 굳음 → 반영: 영구 오류에서 뺌
+- 도유님 PR 리뷰(12/18): 400도 지출 한도·설정 불일치(thinking·tool_choice) 같은 전역 원인이 많아 같은 문제 → 반영: 영구 오류는 413만. 이벤트 탓 400(입력이 너무 김)은 재검토 상한을 다 쓴 뒤 "확인 필요"로 들어감. 메시지 문구로 400을 좁히는 안은 문구가 바뀌면 깨져서 택하지 않음
 - `status_code`만 보면 구글 캘린더 HttpError도 잡힘 → 반영: `anthropic.APIStatusError`로 좁히고 `__cause__`·`__context__`까지 봄
 - 앱 경로(`start_event`)는 실패해도 needs_human 줄을 남기지 않음 → 그대로: 앱은 예외를 화면에 띄우고 판단 기록이 없어 이미 "다시 판단"에 보임
 - 상한 소진 뒤 앱에서 다시 판단해 또 DEFER면 버튼이 계속 남음 → 그대로: 사람이 계속 봐야 하는 상태가 맞음. 보관·무시 버튼은 필요해지면 추가
@@ -75,10 +76,10 @@ Option B, 2026-12-18, Addie Lee 선택. replay.py는 도유님(CPA-72), app/은 
 ## Result
 2026-12-18, Option B 구현.
 
-- `src/agent/replay.py`: `PERMANENT_STATUS={400,413}`, `_permanent`, `_fallback_defer(needs_human=)`(revisit_at null), `revisit_due`가 마지막 줄이 needs_human이면 건너뜀, `needs_attention()`(마지막이 DEFER이고 needs_human이거나 DEFER가 MAX_REVISITS보다 많음), CLI 끝에 "확인 필요" 목록 출력
+- `src/agent/replay.py`: `PERMANENT_STATUS={413}`, `_permanent`, `_fallback_defer(needs_human=)`(revisit_at null), `revisit_due`가 마지막 줄이 needs_human이면 건너뜀, `needs_attention()`(마지막이 DEFER이고 needs_human이거나 DEFER가 MAX_REVISITS보다 많음), CLI 끝에 "확인 필요" 목록 출력
 - `src/rules/schemas.py`·`docs/decision-format.md`: `DecisionLog.needs_human`(기본 false). **판단 로그 형식 변경 → 팀 공지 필요**
 - `app/backend.py` `undecided()`가 확인 필요 이벤트도 돌려줘 기존 "🔁 다시 판단" 버튼에 보임(승인 대기 중인 것은 뺌). 버튼 도움말 문구 보강
 - 일시 오류 재시도는 SDK 기본(`ChatAnthropic.max_retries=2`)을 그대로 씀. `ModelRetryMiddleware`는 중복이라 붙이지 않음
-- 테스트: replay 3개(400 → 확인 필요·CLI 출력 / 401·529 → 다음날 재검토 / 상한 소진 → 확인 필요, 새 판단 줄로 해제), app 1개. `pytest` 431 passed
+- 테스트: replay 3개(413 → 확인 필요·CLI 출력 / 400·401·529 → 다음날 재검토 / 상한 소진 → 확인 필요, 새 판단 줄로 해제), app 1개. `pytest` 431 passed
 - E01–E12 실제 모델 회귀: 프롬프트·모델 행동을 바꾸지 않아 생략
 - 남은 것: 명세서 11-1(워커 스레드/프로세스)·11-3(재검토 스케줄러)는 이번 범위 밖

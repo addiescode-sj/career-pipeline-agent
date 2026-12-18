@@ -287,9 +287,9 @@ def _api_error_factory(status: int):
 
 
 def test_permanent_model_error_is_not_revisited_and_needs_attention(ws, capsys, monkeypatch):
-    """400(잘못된 요청)은 다음날 다시 해도 같으니 재검토하지 않고 '확인 필요'로 남긴다."""
+    """413(요청이 너무 큼)은 다음날 다시 해도 같으니 재검토하지 않고 '확인 필요'로 남긴다."""
     put(ws, "e02", "회신 부탁드립니다.\n")
-    r = replay.handle_event("e02", "2026-12-14", workspace=ws, agent_factory=_api_error_factory(400),
+    r = replay.handle_event("e02", "2026-12-14", workspace=ws, agent_factory=_api_error_factory(413),
                             checkpointer=InMemorySaver())
     assert r["status"] == "error" and r["decision"]["decision"] == "DEFER" and r["decision"]["revisit_at"] is None
     row = lines(ws, "logs/decisions.jsonl")[-1]
@@ -303,14 +303,15 @@ def test_permanent_model_error_is_not_revisited_and_needs_attention(ws, capsys, 
 
 
 def test_global_or_transient_model_error_is_revisited_next_day(ws):
-    """401(키 문제)·529(과부하)는 이벤트 탓이 아니니 다음날 다시 본다 (키를 고치면 저절로 풀림)."""
+    """400(지출 한도·설정 불일치)·401(키 문제)·529(과부하)는 전역·일시 원인이 많으니 다음날 다시 본다 (고치면 저절로 풀림)."""
     put(ws, "e02", "하나\n")
     put(ws, "e03", "둘\n")
-    for eid, status in (("e02", 401), ("e03", 529)):
+    put(ws, "e04", "셋\n")
+    for eid, status in (("e02", 400), ("e03", 401), ("e04", 529)):
         replay.handle_event(eid, "2026-12-14", workspace=ws, agent_factory=_api_error_factory(status),
                             checkpointer=InMemorySaver())
     assert all(not x.get("needs_human") for x in lines(ws, "logs/decisions.jsonl"))
-    assert replay.pending_events(ws, "2026-12-15") == ["e02", "e03"] and replay.needs_attention(ws) == []
+    assert replay.pending_events(ws, "2026-12-15") == ["e02", "e03", "e04"] and replay.needs_attention(ws) == []
 
 
 def test_exhausted_revisits_need_attention_and_new_decision_clears_it(ws, kw):

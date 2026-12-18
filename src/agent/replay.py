@@ -16,7 +16,7 @@
 - 실패해도 멈추지 않는다 (CPA-72 D-1): 모델 오류나 Decision 없음은 그 이벤트만 DEFER(INSUFFICIENT_EVIDENCE,
   by=gate, revisit_at=다음날)로 기록하고 inbox 에 남긴다. 다음 이벤트는 계속 처리한다.
 - 재시도 정책 (CPA-58): 일시 오류(429·5xx·연결)는 모델 SDK 가 그 자리에서 재시도한다(max_retries 기본 2).
-  그래도 실패하면 위처럼 다음날 다시 본다. 다시 해도 안 되는 모델 오류(HTTP 400·413)는 재검토하지 않고
+  그래도 실패하면 위처럼 다음날 다시 본다. 다시 해도 안 되는 모델 오류(HTTP 413)는 재검토하지 않고
   needs_human=true 로 남긴다. 이것과 재검토 상한을 다 쓴 DEFER 는 needs_attention() 이 "확인 필요"로 알린다.
 
 판단·검증은 하지 않는다(gatekeeper·executor 몫). 재생은 세션을 부르고 파일을 정리할 뿐이다.
@@ -43,9 +43,11 @@ from .trace import RunTrace, summarize, write_trace
 
 MAX_REVISITS = 2          # DEFER 재검토 상한 (첫 판단 + 2번)
 MAX_ROUNDS = 5            # 한 이벤트에서 승인 대기 → 재개를 반복하는 최대 횟수 (무한 루프 방지)
-# 이 이벤트로는 다음날 다시 해도 같은 결과인 모델 API 오류 (잘못된 요청·요청이 너무 큼).
-# 401·403·404 는 키·권한·모델 이름 같은 전역 설정 문제라 넣지 않는다: 고친 뒤 다음날 재검토로 저절로 풀리게.
-PERMANENT_STATUS = {400, 413}
+# 이 이벤트로는 다음날 다시 해도 같은 결과인 모델 API 오류 (요청이 너무 큼).
+# 400·401·403·404 는 넣지 않는다: 지출 한도·설정 불일치·키·권한·모델 이름처럼 전역 원인이 많아,
+# 이벤트별로 막으면 고친 뒤에도 inbox 전체가 굳는다. 다음날 재검토로 풀리게 두고, 정말 이벤트 탓이면
+# 재검토 상한을 다 쓴 뒤 needs_attention() 에 들어간다.
+PERMANENT_STATUS = {413}
 Decider = Callable[[list[dict]], dict[int, dict]]
 
 
