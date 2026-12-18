@@ -24,7 +24,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m evals", description="CPA-48 e2e 평가")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("run", parents=[common], help="시나리오 재생 + 채점")
-    p.add_argument("ids", nargs="*", help="예: S1 S3A (생략하면 전부)")
+    p.add_argument("ids", nargs="*", help="예: S1 S3A (생략하면 S1-S5 전부). 장기 시나리오 L1은 이름을 줘야 돈다")
     p.add_argument("-k", type=int, default=3, help="재생 횟수 (기본 3)")
     p.add_argument("--local", action="store_true", help="LangSmith 실험 없이 로컬에서만 실행")
     p.add_argument("--no-judge", action="store_true", help="코드 채점만")
@@ -49,12 +49,13 @@ def main(argv: list[str] | None = None) -> int:
 
     if a.cmd == "run":
         ids = a.ids or dataset.scenario_ids()
-        if unknown := set(ids) - set(dataset.scenario_ids()):
+        if unknown := set(ids) - set(dataset.scenario_ids(longrun=True)):
             ap.error(f"없는 시나리오: {', '.join(sorted(unknown))}")
         if a.k < 1:
             ap.error("-k는 1 이상이어야 합니다")
         root = Path(a.out) / datetime.now().strftime("%Y%m%d-%H%M%S")
-        if a.local:
+        # Long-run scenarios are not in the LangSmith dataset (no rubric), so they always run locally
+        if a.local or any(dataset.is_longrun(s) for s in ids):
             from .record import run_scenario
 
             for n in range(1, a.k + 1):

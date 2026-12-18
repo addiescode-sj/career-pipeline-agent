@@ -13,12 +13,21 @@ COMMON = "_common"
 MERGED = {"S3A": "S3", "S3B": "S3"}
 
 
-def scenario_ids() -> list[str]:
-    return sorted(p.parent.name for p in SCENARIOS.glob("*/expected.json"))
+LONGRUN = "longrun"    # context-growth measurement (CPA-89): no rubric, runs only when named
+
+
+def scenario_ids(*, longrun: bool = False) -> list[str]:
+    """Rubric scenarios (S1-S5). longrun=True also lists the long-run ones such as L1."""
+    ids = sorted(p.parent.name for p in SCENARIOS.glob("*/expected.json"))
+    return ids if longrun else [s for s in ids if not is_longrun(s)]
 
 
 def load(sid: str) -> dict:
     return json.loads((SCENARIOS / sid / "expected.json").read_text(encoding="utf-8"))
+
+
+def is_longrun(sid: str) -> bool:
+    return load(sid).get("kind") == LONGRUN
 
 
 def event_text(sid: str, event: str) -> str:
