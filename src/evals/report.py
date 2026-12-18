@@ -135,7 +135,9 @@ def _workspace(snap: Path) -> dict:
     rejections = snap / "my" / "rejections.md"
     rows = [l for l in rejections.read_text(encoding="utf-8").splitlines() if l.startswith("| 20")] if rejections.exists() else []
     companies = snap / "companies"
-    return {"memory_bytes": size("AGENTS.md") + size("my/rejections.md"), "rejections": len(rows),
+    from agent.build import MEMORY   # files attached to every main call (CPA-90 dropped my/rejections.md)
+
+    return {"memory_bytes": sum(size(m.lstrip("/")) for m in MEMORY), "rejections": len(rows),
             "companies": sum(p.is_dir() for p in companies.iterdir()) if companies.exists() else 0}
 
 

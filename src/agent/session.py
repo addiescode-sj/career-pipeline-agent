@@ -258,9 +258,17 @@ def _start(event_id: str, workspace: Path, agent_factory: AgentFactory, checkpoi
     agent = agent_factory(Path(workspace), checkpointer if checkpointer is not None else sqlite_checkpointer(workspace))
     cfg = _config(pend)
     template = getattr(prompts, "EVENT_MESSAGE_TODAY", prompts.EVENT_MESSAGE)   # 오늘 날짜 칸이 생기면 자동으로 사용
-    msg = template.format(path=f"/{rel}", today=today.isoformat())
+    msg = template.format(path=f"/{rel}", today=today.isoformat()) + "\n" + _rejections_note(rel, Path(workspace))
     state = agent.invoke({"messages": [{"role": "user", "content": msg}]}, {**cfg, "run_id": run_id})
     return _step(Path(workspace), agent, cfg, pend, state)
+
+
+def _rejections_note(rel: str, workspace: Path) -> str:
+    """Rejection rows about this event's company for the first message (CPA-90). Replaces my/rejections.md as memory."""
+    from rules.checks import related_rejections
+
+    rows = related_rejections(rel, workspace=workspace)
+    return prompts.EVENT_REJECTIONS.format(rows="\n".join(rows)) if rows else prompts.EVENT_REJECTIONS_NONE
 
 
 def _duplicate_gate(event_id: str, rel: str, workspace: Path) -> dict | None:
