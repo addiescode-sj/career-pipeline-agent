@@ -4,8 +4,28 @@
 
 "구직 마감일까지 목표 직무 1곳 합격"에서 거꾸로 계산해, 지금 해야 할 지원만 골라 맞춤 초안과 함께 승인을 요청하고 나머지에는 침묵하는 LangChain Deep Agents 기반 개인 비서입니다.
 
+- 작품명: **패스포트 (PassPort)**: 서류·면접 합격(Pass)으로 가는 여권 · 팀명: 알아서할게
 - 기술 스택: LangChain Deep Agents (파일시스템 백엔드, 서브에이전트, 스킬, `interrupt_on` 승인), LangSmith
 - 제출 마감: 2026-12-21 (월) 20:00
+
+## 빠른 시작 (처음 보는 분)
+
+Python 3.11 이상, 저장소 루트에서 실행합니다. 1번은 API 키가 없어도 됩니다.
+
+```bash
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -c requirements.lock.txt -e ".[dev,app]"
+pytest                                                 # 모델을 부르지 않는 테스트 (1분 안쪽)
+```
+
+1. **화면 보기 (키 없이, 데모 모드):** `streamlit run app/streamlit_app.py`
+   사이드바에서 "새로 도착할 메일·공고"를 고르고 **메일 도착**을 누르면, 판단 결과와 승인 카드가 뜹니다. 승인 대기 탭에서 승인·수정·거절을 해 볼 수 있고, 카드의 "에이전트가 한 일"에서 계획·서브에이전트·근거 파일을 봅니다. 데모 모드의 판단은 미리 실행해 둔 결과입니다.
+2. **실제 모델로 회귀 시나리오 채점:** `.env.example`을 `.env`로 복사하고 `ANTHROPIC_API_KEY`를 넣은 뒤
+   `python -m agent.scenarios --env .env` (시나리오 14개, 10~15분, API 비용 발생). 결과는 `runs/<시각>/summary.md`에 정답과 나란히 표로 남습니다.
+3. **예제 inbox 재생:** `python -m agent.replay --workspace workspace --today 2026-12-14`
+   승인 요청은 모두 승인한 것으로 처리하고(거절은 `--reject "이유"`), 회신·지원은 `workspace/outbox/`에 기록만 하는 모의 실행입니다. 재생은 `workspace/`의 파일을 옮기므로, 처음 상태로 되돌리려면 `git restore workspace && git clean -fdx workspace`.
+
+구글 캘린더·Gmail 연동은 선택이며 기본은 꺼져 있습니다(아래 각 절). LangSmith 추적은 `.env`의 `LANGSMITH_*`를 채우면 켜집니다.
 
 ## 폴더 구조와 작업 영역
 
@@ -18,7 +38,7 @@ career-pipeline-agent/
 │  └─ wsformat/    workspace 파일 형식 (스키마, 로더, 검사)
 ├─ workspace/      에이전트가 읽고 쓰는 가상 데이터 (Deep Agent의 "/")
 ├─ data/           가상 지원자 이력서 원본과 정답지 (변환기 입력)
-├─ tests/          단위 테스트, scenarios/ E01–E12 회귀 시나리오
+├─ tests/          단위 테스트, scenarios/ E01–E14 회귀 시나리오
 ├─ app/            타임라인·승인 화면
 ├─ plans/          이슈별 plan 문서 (옵션 3개 → 검증 → 결정 → 결과)
 └─ docs/           workspace 형식 명세, 설계·UX 문서
@@ -32,7 +52,7 @@ career-pipeline-agent/
 | `src/wsformat/` | workspace 파일의 frontmatter 스키마와 로더. 규칙 도구·채점 코드가 이것으로 읽는다 (`python -m wsformat.check`) | `schema.py`, `load.py`, `check.py` | 데이터 |
 | `workspace/` | 에이전트의 기억이자 작업대. 목표·이력서, 회사별 공고·지원·메일, 새 이벤트, 일정, 스킬, 초안, 로그 | [workspace/README.md](workspace/README.md) | 데이터 |
 | `data/` | 가상 지원자 이력서 원본 3건과 정답지, 생성 스크립트 | [data/README.md](data/README.md) | 데이터 |
-| `tests/` | 단위 테스트와 E01–E12 회귀 시나리오(입력 이벤트, overlay, 기대 Decision) | `test_*.py`, `scenarios/` | 판단규칙·데이터 |
+| `tests/` | 단위 테스트와 E01–E14 회귀 시나리오(입력 이벤트, overlay, 기대 Decision) | `test_*.py`, `scenarios/` | 판단규칙·데이터 |
 | `app/` | 판단 타임라인과 승인·거절 화면 | `README.md` | 제출물 |
 | `plans/` | 이슈별 plan 문서. 옵션 3개를 비교·검증하고 결정과 결과를 남긴다 | [plans/README.md](plans/README.md), `TEMPLATE.md` | 모두 |
 | `docs/` | workspace 형식 명세, 설계·UX 문서 | `workspace-spec.md` | 공통 |
