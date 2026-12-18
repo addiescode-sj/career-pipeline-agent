@@ -1,4 +1,4 @@
-"""침묵 규칙 5개(4개 + 거절 기록 CPA-80). 각 함수는 GateResult를 돌려준다.
+"""침묵 규칙 6개(4개 + 거절 기록 CPA-80 + 준비 시간 CPA-76). 각 함수는 GateResult를 돌려준다.
 
 에이전트에 연결할 때는 langchain의 @tool로 감싼다 (CPA-7, src/agent/tools.py).
 파일 읽기는 wsformat.load를 쓴다 (형식 명세: docs/workspace-spec.md).
@@ -259,6 +259,47 @@ def check_timeline(job_id: str, today: str, *, deadline: str | date | None = Non
     reason = f"예상 종료 {end}(전형 {weeks}주), 구직 마감 {goal.job_search_deadline}" + (" 초과" if blocked else f" 안(여유 {slack:.1f}주)")
     ev = src + ["my/goal.md"] + (["skills/hiring-timeline/SKILL.md"] if used_skill else [])
     return _gr(blocked, "TIMELINE", reason, ev)
+
+
+_PREP_HOURS_RE = re.compile(r"준비\s*시간\s*[:：]?\s*(?:약\s*)?(\d{1,2})\s*시간")
+_DEADLINE_RE = re.compile(r"마감\s*[:：]?\s*(\d{4}-\d{2}-\d{2})(?:\s+(\d{1,2}:\d{2}))?")
+
+
+def check_prep(event_path: str, today: str, *, workspace=None) -> GateResult:
+    """공고 원문의 예상 준비 시간이 접수 마감 전 가용 시간보다 많은지 확인한다 (CPA-76, 팀 결정 2번: TIMELINE 확장).
+
+    원문에 '예상 준비 시간: N시간'과 '마감: YYYY-MM-DD [HH:MM]'가 둘 다 있고, 마감이 오늘~14일 안일 때만 계산한다.
+    가용 시간 = schedule.hours_before_deadline(오늘 10~18시 빈 시간 + 내일부터 마감 전 빈 시간, 하루 한도·쉬는 날 반영).
+    필요 > 가용이면 blocked, rule=TIMELINE. 계산하지 않으면 통과(사유에 이유).
+    """
+    from . import schedule   # schedule 은 checks 를 import 하지 않는다(순환 없음)
+
+    try:
+        t = wsf.parse_date(today)
+        ev, body, rel = read_event(event_path, workspace)
+        goal = load_goal(wsf.root(workspace))
+    except _INPUT_ERRORS as e:
+        return _invalid("TIMELINE", e)
+    hours_m, dl_m = _PREP_HOURS_RE.search(body), _DEADLINE_RE.search(body)
+    if ev.kind != "job" or not hours_m or not dl_m:
+        return _gr(False, "TIMELINE", "원문에 예상 준비 시간·접수 마감이 없어 준비 시간 검사 안 함", [rel])
+    try:
+        need = int(hours_m.group(1))
+        until = wsf.parse_date(dl_m.group(1))
+        until_time = dl_m.group(2) or ""
+        if until_time:
+            until_time = f"{int(until_time.split(':')[0]):02d}:{until_time.split(':')[1]}"
+    except _INPUT_ERRORS as e:
+        return _invalid("TIMELINE", e)
+    if until < t or until > t + timedelta(days=schedule.PREP_SEARCH_DAYS) or not 1 <= need <= schedule.PREP_HOURS_MAX:
+        return _gr(False, "TIMELINE", f"마감 {until}·준비 {need}시간은 준비 시간 검사 범위 밖", [rel])
+    entries = schedule.entries_between(t, until, workspace)
+    have = schedule.hours_before_deadline(t, until, until_time, goal, entries)
+    when = f"{until} {until_time}".strip()
+    ev_paths = [rel] + schedule.week_paths(t, until, workspace) + ["my/goal.md"]
+    if need > have:
+        return _gr(True, "TIMELINE", f"준비 시간 부족: 필요 {need}시간 > 마감({when}) 전 가용 {have}시간", ev_paths)
+    return _gr(False, "TIMELINE", f"준비 시간 충분: 필요 {need}시간 ≤ 마감({when}) 전 가용 {have}시간", ev_paths)
 
 
 def in_progress_company(ev: InboxEvent, workspace=None) -> CompanyFolder | None:

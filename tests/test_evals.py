@@ -144,7 +144,7 @@ def run_all(root, script, judge_=None, ids=None):
 # ---------- dataset ----------
 
 # Outcome of the rule functions (run_gate) for each step; None = passes on to the agent's judgment
-GATE = {"1-1": "TIMELINE", "2-1": "CAPACITY", "4-1": "COOLDOWN", "4-2": "CLOSED", "4-3": "COOLDOWN", "5-1": "CLOSED", "5-2": "DUPLICATE",
+GATE = {"1-1": "TIMELINE", "1-2": "TIMELINE", "2-1": "CAPACITY", "4-1": "COOLDOWN", "4-2": "CLOSED", "4-3": "COOLDOWN", "5-1": "CLOSED", "5-2": "DUPLICATE",
         "5-3": "USER_REJECTED"}    # CPA-80: 거절한 공고의 마감 알림
 
 
@@ -164,8 +164,10 @@ def test_dataset_is_valid_and_agrees_with_rule_code(tmp_path, sid):
         assert (g.rule if g.blocked else None) == GATE.get(step["id"]), step["id"]
         if g.blocked:
             assert g.rule in step["rules"]
-            dates = [c["date"] for c in step.get("calc", []) if c["label"] != "예상 종료일" or g.rule == "TIMELINE"]
-            assert all(d in g.checks[-1].reason for d in dates)
+            calc = step.get("calc", [])
+            dates = [c["date"] for c in calc if "date" in c and (c["label"] != "예상 종료일" or g.rule == "TIMELINE")]
+            hours = [f"{c['hours']}시간" for c in calc if "hours" in c]   # CPA-76: 필요·가용 시간
+            assert all(d in g.checks[-1].reason for d in dates + hours)
 
 
 def test_dataset_counts_match_readme():
