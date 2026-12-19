@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from agent import prompts
+from agent.guard import UNUSED_FILE_TOOLS, ToolFilter
 
 from .common import READ_ONLY, SONNET, resolve_model, structured
 from .hooks import EvidenceRequired, FitScore, StructuredOutputRetry
@@ -28,6 +29,7 @@ def spec(workspace=None, tools: dict | None = None) -> dict:
         "tools": [],  # 파일 읽기는 기본 도구. 요건 분할은 LLM이 한다(JD 형식 무관)
         "skills": ["/skills/fit-scoring/"],
         "permissions": READ_ONLY,
-        "middleware": [StructuredOutputRetry(NAME), FitScore(workspace), EvidenceRequired()],
+        "middleware": [StructuredOutputRetry(NAME), ToolFilter(UNUSED_FILE_TOOLS, prompts.SUBAGENT_TOOL_HIDDEN),  # CPA-96 retry, CPA-93 filter
+                       FitScore(workspace), EvidenceRequired()],
         "response_format": structured(model, FitReport),
     }
